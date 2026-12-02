@@ -1,21 +1,31 @@
+import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { TasksPage } from "./TasksPage";
 import "./DashboardPage.css";
 
-// Shell autenticado: cabecera con el usuario y logout, más el contenido de la fase
-// actual. El calendario y el chat añadirán su propia navegación cuando existan.
+// Shell autenticado: cabecera (usuario + logout), navegación entre secciones, y
+// el <Outlet /> donde App.tsx monta la página activa (tareas, calendario...).
 export function DashboardPage() {
     const { user, logout } = useAuth();
 
     return (
         <div className="dashboard-page">
             <header className="dashboard-header">
-                <span>Hola, {user?.email}</span>
-                <button type="button" onClick={logout}>
-                    Cerrar sesión
-                </button>
+                <nav className="dashboard-nav">
+                    <NavLink to="/" end>
+                        Tareas
+                    </NavLink>
+                    <NavLink to="/calendar">Calendario</NavLink>
+                </nav>
+                <div className="dashboard-user">
+                    <span>Hola, {user?.email}</span>
+                    <button type="button" onClick={logout}>
+                        Cerrar sesión
+                    </button>
+                </div>
             </header>
-            <TasksPage />
+            <main>
+                <Outlet />
+            </main>
         </div>
     );
 }

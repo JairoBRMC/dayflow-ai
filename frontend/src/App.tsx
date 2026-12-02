@@ -1,8 +1,10 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { CalendarPage } from "./pages/CalendarPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { TasksPage } from "./pages/TasksPage";
 
 function App() {
     return (
@@ -10,13 +12,15 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route
-                path="/"
                 element={
                     <ProtectedRoute>
                         <DashboardPage />
                     </ProtectedRoute>
                 }
-            />
+            >
+                <Route path="/" element={<TasksPage />} />
+                <Route path="/calendar" element={<CalendarPage />} />
+            </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
     );

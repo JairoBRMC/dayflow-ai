@@ -1,0 +1,108 @@
+.event-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 10px;
+    list-style: none;
+}
+
+.event-item-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.event-item-time {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.event-item-title {
+    font-weight: 600;
+}
+
+.event-item-description {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text);
+}
+
+.event-item-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.event-item-actions button {
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-h);
+    cursor: pointer;
+}
+
+.event-item-actions button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.event-item-editing {
+    gap: 6px;
+}
+
+.event-item-title-input {
+    font: inherit;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-h);
+}
+
+.event-item textarea {
+    font: inherit;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-h);
+    resize: vertical;
+}
+
+.event-item-row {
+    display: flex;
+    gap: 8px;
+}
+
+.event-item-row label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+}
+
+.event-item-row input {
+    font: inherit;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-h);
+}
+
+.event-item-error {
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--accent-bg);
+    font-size: 13px;
+}

@@ -8,9 +8,34 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
     padding-bottom: 16px;
     margin-bottom: 16px;
     border-bottom: 1px solid var(--border);
+}
+
+.dashboard-nav {
+    display: flex;
+    gap: 16px;
+}
+
+.dashboard-nav a {
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 500;
+    padding-bottom: 2px;
+}
+
+.dashboard-nav a.active {
+    color: var(--text-h);
+    border-bottom: 2px solid var(--accent);
+}
+
+.dashboard-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
 .dashboard-header button {
