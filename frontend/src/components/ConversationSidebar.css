@@ -1,0 +1,79 @@
+.conversation-sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-right: 1px solid var(--border);
+    padding-right: 16px;
+}
+
+.conversation-new {
+    font: inherit;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+}
+
+.conversation-new:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.conversation-sidebar-status {
+    font-size: 13px;
+    color: var(--text);
+    margin: 0;
+}
+
+.conversation-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+}
+
+.conversation-list li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 6px;
+}
+
+.conversation-list li.active {
+    background: var(--accent-bg);
+}
+
+.conversation-link {
+    flex: 1;
+    padding: 8px 10px;
+    color: var(--text-h);
+    text-decoration: none;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.conversation-delete {
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    padding: 4px 8px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.conversation-delete:hover {
+    background: var(--accent-bg);
+    color: var(--text-h);
+}

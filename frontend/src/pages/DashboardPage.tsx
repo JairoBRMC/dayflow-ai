@@ -15,6 +15,7 @@ export function DashboardPage() {
                         Tareas
                     </NavLink>
                     <NavLink to="/calendar">Calendario</NavLink>
+                    <NavLink to="/chat">Chat</NavLink>
                 </nav>
                 <div className="dashboard-user">
                     <span>Hola, {user?.email}</span>
