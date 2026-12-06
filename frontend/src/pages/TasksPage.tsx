@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { ErrorBanner } from "../components/ErrorBanner";
+import { Spinner } from "../components/Spinner";
 import { TaskForm } from "../components/TaskForm";
 import { TaskItem } from "../components/TaskItem";
 import {
@@ -14,7 +16,7 @@ import {
     type TaskStatus,
     type TaskUpdateInput,
 } from "../api/tasks";
-import "./TasksPage.css";
+import { selectClass } from "../lib/ui";
 
 type StatusFilter = TaskStatus | "all";
 type PriorityFilter = TaskPriority | "all";
@@ -94,13 +96,17 @@ export function TasksPage() {
     }
 
     return (
-        <div className="tasks-page">
+        <div>
             <TaskForm onCreate={handleCreate} />
 
-            <div className="tasks-filters">
-                <label>
+            <div className="mb-4 flex gap-4">
+                <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
                     Estado
-                    <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
+                    <select
+                        value={statusFilter}
+                        onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+                        className={selectClass}
+                    >
                         <option value="all">Todos</option>
                         {Object.entries(STATUS_LABELS).map(([value, label]) => (
                             <option key={value} value={value}>
@@ -109,11 +115,12 @@ export function TasksPage() {
                         ))}
                     </select>
                 </label>
-                <label>
+                <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
                     Prioridad
                     <select
                         value={priorityFilter}
                         onChange={(event) => setPriorityFilter(event.target.value as PriorityFilter)}
+                        className={selectClass}
                     >
                         <option value="all">Todas</option>
                         {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
@@ -125,14 +132,14 @@ export function TasksPage() {
                 </label>
             </div>
 
-            {error && <p className="tasks-page-error">{error}</p>}
+            {error && <ErrorBanner message={error} className="mb-4" />}
 
             {isLoading ? (
-                <p>Cargando tareas...</p>
+                <Spinner label="Cargando tareas..." />
             ) : tasks.length === 0 ? (
-                <p className="tasks-empty">No hay tareas que coincidan con el filtro.</p>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">No hay tareas que coincidan con el filtro.</p>
             ) : (
-                <ul className="tasks-list">
+                <ul className="list-none p-0">
                     {tasks.map((task) => (
                         <TaskItem key={task.id} task={task} onUpdate={handleUpdate} onDelete={handleDelete} />
                     ))}

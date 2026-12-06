@@ -44,6 +44,20 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
     high: "Alta",
 };
 
+// Mismo principio que las etiquetas: un único sitio que mapea cada valor del
+// backend a su estilo visual, para que los badges de TaskItem no se desincronicen.
+export const STATUS_BADGE_CLASSES: Record<TaskStatus, string> = {
+    pending: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    in_progress: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300",
+    done: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300",
+};
+
+export const PRIORITY_BADGE_CLASSES: Record<TaskPriority, string> = {
+    low: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+    medium: "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300",
+    high: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300",
+};
+
 export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
     const { data } = await apiClient.get<Task[]>("/tasks", { params: filters });
     return data;

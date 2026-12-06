@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { PRIORITY_LABELS, type TaskCreateInput, type TaskPriority } from "../api/tasks";
-import "./TaskForm.css";
+import { inputClass, primaryButtonClass, selectClass } from "../lib/ui";
+import { ErrorBanner } from "./ErrorBanner";
+import { Spinner } from "./Spinner";
 
 interface TaskFormProps {
     onCreate: (input: TaskCreateInput) => Promise<void>;
@@ -39,26 +41,39 @@ export function TaskForm({ onCreate }: TaskFormProps) {
     }
 
     return (
-        <form className="task-form" onSubmit={handleSubmit}>
-            {error && <p className="task-form-error">{error}</p>}
-            <div className="task-form-row">
+        <form
+            onSubmit={handleSubmit}
+            className="mb-5 space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+        >
+            {error && <ErrorBanner message={error} />}
+            <div className="flex flex-wrap gap-2">
                 <input
                     type="text"
                     placeholder="Título de la tarea"
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
                     required
-                    className="task-form-title"
+                    className={`min-w-40 flex-1 ${inputClass}`}
                 />
-                <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
+                <select
+                    value={priority}
+                    onChange={(event) => setPriority(event.target.value as TaskPriority)}
+                    className={selectClass}
+                >
                     {PRIORITIES.map((value) => (
                         <option key={value} value={value}>
                             {PRIORITY_LABELS[value]}
                         </option>
                     ))}
                 </select>
-                <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
-                <button type="submit" disabled={isSubmitting}>
+                <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(event) => setDueDate(event.target.value)}
+                    className={inputClass}
+                />
+                <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
+                    {isSubmitting && <Spinner />}
                     {isSubmitting ? "Creando..." : "Añadir"}
                 </button>
             </div>
@@ -67,6 +82,7 @@ export function TaskForm({ onCreate }: TaskFormProps) {
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 rows={2}
+                className={`w-full resize-y ${inputClass}`}
             />
         </form>
     );

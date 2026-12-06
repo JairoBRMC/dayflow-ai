@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChatWindow } from "../components/ChatWindow";
 import { ConversationSidebar } from "../components/ConversationSidebar";
+import { ErrorBanner } from "../components/ErrorBanner";
 import {
     createConversation,
     deleteConversation,
@@ -11,7 +12,6 @@ import {
     type Conversation,
     type Message,
 } from "../api/conversations";
-import "./ChatPage.css";
 
 export function ChatPage() {
     const { conversationId } = useParams<{ conversationId: string }>();
@@ -151,7 +151,7 @@ export function ChatPage() {
     }
 
     return (
-        <div className="chat-page">
+        <div className="flex h-[70vh] gap-4">
             <ConversationSidebar
                 conversations={conversations}
                 activeId={conversationId}
@@ -169,8 +169,11 @@ export function ChatPage() {
                     onSend={handleSend}
                 />
             ) : (
-                <div className="chat-empty">
-                    <p>Selecciona una conversación o crea una nueva para empezar a chatear.</p>
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                    {chatError && <ErrorBanner message={chatError} />}
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                        Selecciona una conversación o crea una nueva para empezar a chatear.
+                    </p>
                 </div>
             )}
         </div>

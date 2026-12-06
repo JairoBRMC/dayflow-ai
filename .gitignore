@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -224,3 +224,6 @@ venv/
 __pycache__/
 *.pyc
 .env
+
+# Chuleta local de comandos/endpoints -- nunca se comitea
+COMANDOS.txt

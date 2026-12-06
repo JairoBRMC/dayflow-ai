@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Message } from "../api/conversations";
-import "./ChatWindow.css";
+import { inputClass, primaryButtonClass } from "../lib/ui";
+import { ErrorBanner } from "./ErrorBanner";
+import { Spinner } from "./Spinner";
 
 interface ChatWindowProps {
     messages: Message[];
@@ -29,34 +31,48 @@ export function ChatWindow({ messages, isLoadingMessages, isSending, error, onSe
     }
 
     return (
-        <div className="chat-window">
-            <div className="chat-messages">
+        <div className="flex max-h-[70vh] min-h-[480px] flex-1 flex-col">
+            <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-1 pb-3">
                 {isLoadingMessages ? (
-                    <p className="chat-status">Cargando mensajes...</p>
+                    <Spinner label="Cargando mensajes..." className="text-sm text-zinc-500 dark:text-zinc-400" />
                 ) : messages.length === 0 ? (
-                    <p className="chat-status">Escribe algo para empezar la conversación.</p>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                        Escribe algo para empezar la conversación.
+                    </p>
                 ) : (
                     messages.map((message) => (
-                        <div key={message.id} className={`chat-bubble chat-bubble-${message.role}`}>
+                        <div
+                            key={message.id}
+                            className={`max-w-[70%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap ${
+                                message.role === "user"
+                                    ? "self-end rounded-br-sm bg-violet-600 text-white"
+                                    : "self-start rounded-bl-sm bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50"
+                            }`}
+                        >
                             {message.content}
                         </div>
                     ))
                 )}
-                {isSending && <div className="chat-bubble chat-bubble-assistant chat-bubble-pending">Pensando...</div>}
+                {isSending && (
+                    <div className="self-start rounded-xl rounded-bl-sm bg-zinc-100 px-3 py-2 dark:bg-zinc-800">
+                        <Spinner label="Pensando..." className="text-sm text-zinc-500 dark:text-zinc-400" />
+                    </div>
+                )}
                 <div ref={bottomRef} />
             </div>
 
-            {error && <p className="chat-error">{error}</p>}
+            {error && <ErrorBanner message={error} className="mb-2" />}
 
-            <form className="chat-input-row" onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className="flex gap-2 border-t border-zinc-200 pt-2 dark:border-zinc-800">
                 <input
                     type="text"
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     placeholder="Escribe un mensaje..."
                     disabled={isSending}
+                    className={`flex-1 ${inputClass}`}
                 />
-                <button type="submit" disabled={isSending || !draft.trim()}>
+                <button type="submit" disabled={isSending || !draft.trim()} className={primaryButtonClass}>
                     Enviar
                 </button>
             </form>

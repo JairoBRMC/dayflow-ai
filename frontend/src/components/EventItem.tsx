@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { datetimeLocalToIso, isoToDatetimeLocal, type Event, type EventUpdateInput } from "../api/events";
-import "./EventItem.css";
+import { dangerTextButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from "../lib/ui";
+import { ErrorBanner } from "./ErrorBanner";
+import { Spinner } from "./Spinner";
 
 interface EventItemProps {
     event: Event;
@@ -73,35 +75,52 @@ export function EventItem({ event, onUpdate, onDelete }: EventItemProps) {
 
     if (isEditing) {
         return (
-            <li className="event-item event-item-editing">
-                {error && <p className="event-item-error">{error}</p>}
+            <li className="mb-2.5 space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+                {error && <ErrorBanner message={error} />}
                 <input
                     type="text"
                     value={title}
                     onChange={(ev) => setTitle(ev.target.value)}
-                    className="event-item-title-input"
+                    className={`w-full font-semibold ${inputClass}`}
                 />
                 <textarea
                     value={description}
                     onChange={(ev) => setDescription(ev.target.value)}
                     placeholder="Descripción (opcional)"
                     rows={2}
+                    className={`w-full resize-y ${inputClass}`}
                 />
-                <div className="event-item-row">
-                    <label>
+                <div className="flex flex-wrap gap-2">
+                    <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
                         Inicio
-                        <input type="datetime-local" value={startTime} onChange={(ev) => setStartTime(ev.target.value)} />
+                        <input
+                            type="datetime-local"
+                            value={startTime}
+                            onChange={(ev) => setStartTime(ev.target.value)}
+                            className={inputClass}
+                        />
                     </label>
-                    <label>
+                    <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
                         Fin
-                        <input type="datetime-local" value={endTime} onChange={(ev) => setEndTime(ev.target.value)} />
+                        <input
+                            type="datetime-local"
+                            value={endTime}
+                            onChange={(ev) => setEndTime(ev.target.value)}
+                            className={inputClass}
+                        />
                     </label>
                 </div>
-                <div className="event-item-actions">
-                    <button type="button" onClick={handleSave} disabled={isSaving}>
+                <div className="flex gap-2">
+                    <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
+                        {isSaving && <Spinner />}
                         {isSaving ? "Guardando..." : "Guardar"}
                     </button>
-                    <button type="button" onClick={() => setIsEditing(false)} disabled={isSaving}>
+                    <button
+                        type="button"
+                        onClick={() => setIsEditing(false)}
+                        disabled={isSaving}
+                        className={secondaryButtonClass}
+                    >
                         Cancelar
                     </button>
                 </div>
@@ -110,18 +129,21 @@ export function EventItem({ event, onUpdate, onDelete }: EventItemProps) {
     }
 
     return (
-        <li className="event-item">
-            {error && <p className="event-item-error">{error}</p>}
-            <div className="event-item-main">
-                <span className="event-item-time">{formatTimeRange(event.start_time, event.end_time)}</span>
-                <span className="event-item-title">{event.title}</span>
+        <li className="mb-2.5 space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            {error && <ErrorBanner message={error} />}
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-violet-600 dark:text-violet-400">
+                    {formatTimeRange(event.start_time, event.end_time)}
+                </span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-50">{event.title}</span>
             </div>
-            {event.description && <p className="event-item-description">{event.description}</p>}
-            <div className="event-item-actions">
-                <button type="button" onClick={startEditing}>
+            {event.description && <p className="text-sm text-zinc-600 dark:text-zinc-400">{event.description}</p>}
+            <div className="flex gap-2">
+                <button type="button" onClick={startEditing} className={secondaryButtonClass}>
                     Editar
                 </button>
-                <button type="button" onClick={handleDelete} disabled={isDeleting}>
+                <button type="button" onClick={handleDelete} disabled={isDeleting} className={dangerTextButtonClass}>
+                    {isDeleting && <Spinner />}
                     {isDeleting ? "Borrando..." : "Borrar"}
                 </button>
             </div>

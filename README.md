@@ -3,10 +3,10 @@
 Asistente inteligente para organizar tareas y objetivos personales, con un chat de IA que ayuda a planificar el día.
 
 ## Estado del proyecto
-🚧 En desarrollo activo — backend con auth, tareas, eventos y chat con IA funcionando; frontend con login/registro, lista de tareas, calendario y chat ya conectados al backend. Queda function calling/RAG y pulido general (ver [Roadmap](#roadmap)).
+🚧 En desarrollo activo — backend con auth, tareas, eventos y chat con IA funcionando; frontend con login/registro, lista de tareas, calendario y chat ya conectados al backend, con estilos de Tailwind y estados de carga/error consistentes. Queda function calling/RAG en el backend (ver [Roadmap](#roadmap)).
 
 ## Stack
-- **Frontend:** React 19 + TypeScript, Vite, `react-router-dom`, `axios`
+- **Frontend:** React 19 + TypeScript, Vite, `react-router-dom`, `axios`, Tailwind CSS v4
 - **Backend:** Python 3.12 + FastAPI
 - **Base de datos:** PostgreSQL (una instancia para desarrollo y otra, aparte, para tests)
 - **Auth:** JWT (access + refresh) con PyJWT, contraseñas con passlib/bcrypt
@@ -73,7 +73,7 @@ La app queda en `http://localhost:5173` (o el puerto que Vite elija si ese está
 
 ## Roadmap
 - [x] Backend base: CRUD de `Task` y `Event`, autenticación JWT (registro/login/refresh), endpoints protegidos y filtrados por usuario
-- [x] Frontend: setup del proyecto, capa de API con refresh automático, autenticación (login/registro/sesión persistida), lista de tareas (crear, editar, borrar, filtrar por status/priority), calendario (eventos agrupados por fecha; crear/editar/borrar) y chat (sidebar de conversaciones + mensajes, conectado a `POST /conversations/{id}/chat`) — falta pulido general y tests de frontend
+- [x] Frontend: setup del proyecto, capa de API con refresh automático, autenticación (login/registro/sesión persistida), lista de tareas (crear, editar, borrar, filtrar por status/priority), calendario (eventos agrupados por fecha; crear/editar/borrar), chat (sidebar de conversaciones + mensajes, conectado a `POST /conversations/{id}/chat`), y un pulido general (Tailwind CSS, spinners y mensajes de error consistentes en toda la app) — falta tests de frontend
 - [ ] Chat con IA para planificación diaria — `Conversation`/`ChatMessage`, `POST /conversations/{id}/chat` (Groq, con historial) y su interfaz ya funcionan; falta function calling y RAG sobre las tareas/eventos reales
 - [ ] Estadísticas
 - [x] Tests (pytest, base de datos de test dedicada) — falta CI/CD y tests de frontend

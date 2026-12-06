@@ -1,13 +1,17 @@
 import { useState } from "react";
 import {
+    PRIORITY_BADGE_CLASSES,
     PRIORITY_LABELS,
+    STATUS_BADGE_CLASSES,
     STATUS_LABELS,
     type Task,
     type TaskPriority,
     type TaskStatus,
     type TaskUpdateInput,
 } from "../api/tasks";
-import "./TaskItem.css";
+import { dangerTextButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, selectClass } from "../lib/ui";
+import { ErrorBanner } from "./ErrorBanner";
+import { Spinner } from "./Spinner";
 
 interface TaskItemProps {
     task: Task;
@@ -73,42 +77,62 @@ export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
 
     if (isEditing) {
         return (
-            <li className="task-item task-item-editing">
-                {error && <p className="task-item-error">{error}</p>}
+            <li className="mb-2.5 space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+                {error && <ErrorBanner message={error} />}
                 <input
                     type="text"
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
-                    className="task-item-title-input"
+                    className={`w-full font-semibold ${inputClass}`}
                 />
                 <textarea
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                     placeholder="Descripción (opcional)"
                     rows={2}
+                    className={`w-full resize-y ${inputClass}`}
                 />
-                <div className="task-item-row">
-                    <select value={status} onChange={(event) => setStatus(event.target.value as TaskStatus)}>
+                <div className="flex flex-wrap gap-2">
+                    <select
+                        value={status}
+                        onChange={(event) => setStatus(event.target.value as TaskStatus)}
+                        className={selectClass}
+                    >
                         {STATUSES.map((value) => (
                             <option key={value} value={value}>
                                 {STATUS_LABELS[value]}
                             </option>
                         ))}
                     </select>
-                    <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)}>
+                    <select
+                        value={priority}
+                        onChange={(event) => setPriority(event.target.value as TaskPriority)}
+                        className={selectClass}
+                    >
                         {PRIORITIES.map((value) => (
                             <option key={value} value={value}>
                                 {PRIORITY_LABELS[value]}
                             </option>
                         ))}
                     </select>
-                    <input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+                    <input
+                        type="date"
+                        value={dueDate}
+                        onChange={(event) => setDueDate(event.target.value)}
+                        className={inputClass}
+                    />
                 </div>
-                <div className="task-item-actions">
-                    <button type="button" onClick={handleSave} disabled={isSaving}>
+                <div className="flex gap-2">
+                    <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
+                        {isSaving && <Spinner />}
                         {isSaving ? "Guardando..." : "Guardar"}
                     </button>
-                    <button type="button" onClick={() => setIsEditing(false)} disabled={isSaving}>
+                    <button
+                        type="button"
+                        onClick={() => setIsEditing(false)}
+                        disabled={isSaving}
+                        className={secondaryButtonClass}
+                    >
                         Cancelar
                     </button>
                 </div>
@@ -117,22 +141,27 @@ export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
     }
 
     return (
-        <li className="task-item">
-            {error && <p className="task-item-error">{error}</p>}
-            <div className="task-item-main">
-                <span className="task-item-title">{task.title}</span>
-                <span className={`task-badge task-badge-status-${task.status}`}>{STATUS_LABELS[task.status]}</span>
-                <span className={`task-badge task-badge-priority-${task.priority}`}>
+        <li className="mb-2.5 space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            {error && <ErrorBanner message={error} />}
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-zinc-900 dark:text-zinc-50">{task.title}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${STATUS_BADGE_CLASSES[task.status]}`}>
+                    {STATUS_LABELS[task.status]}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${PRIORITY_BADGE_CLASSES[task.priority]}`}>
                     {PRIORITY_LABELS[task.priority]}
                 </span>
-                {task.due_date && <span className="task-item-due">Vence: {task.due_date}</span>}
+                {task.due_date && (
+                    <span className="text-xs text-zinc-500 dark:text-zinc-400">Vence: {task.due_date}</span>
+                )}
             </div>
-            {task.description && <p className="task-item-description">{task.description}</p>}
-            <div className="task-item-actions">
-                <button type="button" onClick={startEditing}>
+            {task.description && <p className="text-sm text-zinc-600 dark:text-zinc-400">{task.description}</p>}
+            <div className="flex gap-2">
+                <button type="button" onClick={startEditing} className={secondaryButtonClass}>
                     Editar
                 </button>
-                <button type="button" onClick={handleDelete} disabled={isDeleting}>
+                <button type="button" onClick={handleDelete} disabled={isDeleting} className={dangerTextButtonClass}>
+                    {isDeleting && <Spinner />}
                     {isDeleting ? "Borrando..." : "Borrar"}
                 </button>
             </div>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { ErrorBanner } from "../components/ErrorBanner";
 import { EventForm } from "../components/EventForm";
 import { EventItem } from "../components/EventItem";
+import { Spinner } from "../components/Spinner";
 import {
     createEvent,
     dateKeyFor,
@@ -12,7 +14,6 @@ import {
     type EventCreateInput,
     type EventUpdateInput,
 } from "../api/events";
-import "./CalendarPage.css";
 
 function groupByDate(events: Event[]): [string, Event[]][] {
     const groups = new Map<string, Event[]>();
@@ -93,20 +94,22 @@ export function CalendarPage() {
     const groups = groupByDate(events);
 
     return (
-        <div className="calendar-page">
+        <div>
             <EventForm onCreate={handleCreate} />
 
-            {error && <p className="calendar-page-error">{error}</p>}
+            {error && <ErrorBanner message={error} className="mb-4" />}
 
             {isLoading ? (
-                <p>Cargando eventos...</p>
+                <Spinner label="Cargando eventos..." />
             ) : groups.length === 0 ? (
-                <p className="calendar-empty">No hay eventos todavía.</p>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">No hay eventos todavía.</p>
             ) : (
                 groups.map(([dateKey, dayEvents]) => (
-                    <section key={dateKey} className="calendar-day">
-                        <h2 className="calendar-day-heading">{formatDateHeading(dateKey)}</h2>
-                        <ul className="calendar-day-list">
+                    <section key={dateKey} className="mb-5">
+                        <h2 className="mb-2 border-b border-zinc-200 pb-1.5 text-base font-semibold text-zinc-900 dark:border-zinc-800 dark:text-zinc-50">
+                            {formatDateHeading(dateKey)}
+                        </h2>
+                        <ul className="list-none p-0">
                             {dayEvents.map((event) => (
                                 <EventItem key={event.id} event={event} onUpdate={handleUpdate} onDelete={handleDelete} />
                             ))}
