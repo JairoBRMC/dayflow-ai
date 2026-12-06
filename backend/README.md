@@ -105,9 +105,9 @@ El access token dura 30 minutos; el refresh, 7 días. No hay revocación de toke
 | `GET /conversations` | Lista las conversaciones del usuario, más reciente primero. |
 | `GET /conversations/{id}` | La conversación con todos sus mensajes (`messages: []` si no tiene ninguno). `404` si no existe o no es tuya. |
 | `DELETE /conversations/{id}` | Borra la conversación y sus mensajes (cascada). `204` si se borró, `404` si no existía. |
-| `POST /conversations/{id}/chat` | Body JSON `{message}`. Guarda el mensaje, llama a Groq con todo el historial de la conversación como contexto, guarda y devuelve la respuesta del asistente. `502` si Groq falla (el mensaje del usuario queda guardado igualmente). |
+| `POST /conversations/{id}/chat` | Body JSON `{message}`. Guarda el mensaje, llama a Groq con el historial de la conversación **más un mensaje de sistema con las tareas pendientes/en progreso y los eventos próximos reales del usuario** (RAG básico, ver `rag.py`), guarda y devuelve la respuesta del asistente. `502` si Groq falla (el mensaje del usuario queda guardado igualmente). |
 
-El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. Todavía no hace function calling ni RAG: Groq solo ve el historial de mensajes, no las tareas/eventos reales del usuario.
+El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. El contexto de RAG excluye tareas `done` y eventos ya pasados (no aportan a planificar), y solo mira las filas del propio usuario. Todavía no hace function calling: Groq puede leer las tareas/eventos del usuario para responder, pero no puede crearlas, editarlas ni borrarlas desde el chat.
 
 Para probar la API de forma interactiva: `http://localhost:8000/docs` (el botón "Authorize" acepta las credenciales de `/auth/login` directamente).
 

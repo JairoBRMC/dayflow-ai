@@ -78,11 +78,85 @@ def test_chat_sends_full_history_to_groq(created_conversation, fake_groq):
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "primero"}, headers=headers)
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "segundo"}, headers=headers)
 
-    # en la segunda llamada, Groq debería recibir los 3 mensajes previos (user,
-    # assistant, user) para "recordar" la conversación, no solo el último mensaje
+    # en la segunda llamada, Groq debería recibir el mensaje de sistema (RAG) más
+    # los 3 mensajes previos (user, assistant, user) para "recordar" la
+    # conversación, no solo el último mensaje
     second_call_messages = fake_groq[1]
-    assert [m["role"] for m in second_call_messages] == ["user", "assistant", "user"]
-    assert [m["content"] for m in second_call_messages] == ["primero", "respuesta simulada", "segundo"]
+    assert second_call_messages[0]["role"] == "system"
+    assert [m["role"] for m in second_call_messages[1:]] == ["user", "assistant", "user"]
+    assert [m["content"] for m in second_call_messages[1:]] == ["primero", "respuesta simulada", "segundo"]
+
+
+def test_chat_system_message_includes_real_tasks_and_events(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    task = client.post(
+        "/tasks", json={"title": "Comprar leche", "priority": "high"}, headers=headers
+    ).json()
+    event = client.post(
+        "/events",
+        json={
+            "title": "Reunión de equipo",
+            "start_time": "2099-01-01T10:00:00Z",
+            "end_time": "2099-01-01T11:00:00Z",
+        },
+        headers=headers,
+    ).json()
+
+    client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
+
+    system_content = fake_groq[0][0]["content"]
+    assert "Comprar leche" in system_content
+    assert "Reunión de equipo" in system_content
+
+    client.delete(f"/tasks/{task['id']}", headers=headers)
+    client.delete(f"/events/{event['id']}", headers=headers)
+
+
+def test_chat_system_message_excludes_done_tasks(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    task = client.post("/tasks", json={"title": "Tarea ya terminada"}, headers=headers).json()
+    client.put(f"/tasks/{task['id']}", json={"status": "done"}, headers=headers)
+
+    client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
+
+    system_content = fake_groq[0][0]["content"]
+    assert "Tarea ya terminada" not in system_content
+
+    client.delete(f"/tasks/{task['id']}", headers=headers)
+
+
+def test_chat_system_message_excludes_past_events(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    event = client.post(
+        "/events",
+        json={
+            "title": "Evento que ya pasó",
+            "start_time": "2020-01-01T10:00:00Z",
+            "end_time": "2020-01-01T11:00:00Z",
+        },
+        headers=headers,
+    ).json()
+
+    client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
+
+    system_content = fake_groq[0][0]["content"]
+    assert "Evento que ya pasó" not in system_content
+
+    client.delete(f"/events/{event['id']}", headers=headers)
+
+
+def test_chat_system_message_excludes_other_users_data(created_conversation, other_user_headers, fake_groq):
+    conversation, headers = created_conversation
+    other_task = client.post(
+        "/tasks", json={"title": "Tarea de otro usuario"}, headers=other_user_headers
+    ).json()
+
+    client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
+
+    system_content = fake_groq[0][0]["content"]
+    assert "Tarea de otro usuario" not in system_content
+
+    client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
 
 
 def test_chat_cannot_use_another_users_conversation(created_conversation, other_user_headers, fake_groq):

@@ -19,6 +19,7 @@ from auth import (
 from database import Base, get_db
 from groq_client import get_chat_completion
 from models import ChatMessage, Conversation, Event, Task, User
+from rag import build_context_message
 from schemas import (
     ChatRequest,
     ConversationCreate,
@@ -294,7 +295,12 @@ def chat(
         .order_by(ChatMessage.created_at)
         .all()
     )
-    groq_messages = [{"role": message.role, "content": message.content} for message in history]
+    # RAG básico: un mensaje de sistema con las tareas/eventos reales del usuario va
+    # siempre primero, recalculado en cada llamada -- nunca se guarda como
+    # ChatMessage, es contexto para Groq, no parte de la conversación visible.
+    groq_messages = [build_context_message(db, current_user.id)] + [
+        {"role": message.role, "content": message.content} for message in history
+    ]
 
     try:
         reply_content = get_chat_completion(groq_messages)
