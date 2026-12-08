@@ -17,6 +17,14 @@ from auth import (
     verify_password,
 )
 from database import Base, get_db
+from event_tools import (
+    EventNotFoundError,
+    InvalidTimeRangeError,
+    create_event_for_user,
+    delete_event_for_user,
+    list_events_for_user,
+    update_event_for_user,
+)
 from function_calling import TOOLS, execute_tool_call
 from groq_client import get_chat_completion
 from models import ChatMessage, Conversation, Event, Task, User
@@ -171,21 +179,12 @@ def delete_task(task_id: uuid.UUID, db: Session = Depends(get_db), current_user:
 
 @app.post("/events", response_model=EventOut)
 def create_event(event: EventCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    new_event = Event(**event.model_dump(), user_id=current_user.id)
-    db.add(new_event)
-    db.commit()
-    db.refresh(new_event)
-    return new_event
+    return create_event_for_user(db, current_user, event)
 
 
 @app.get("/events", response_model=list[EventOut])
 def list_events(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return (
-        db.query(Event)
-        .filter(Event.user_id == current_user.id)
-        .order_by(Event.start_time)
-        .all()
-    )
+    return list_events_for_user(db, current_user)
 
 
 @app.get("/events/{event_id}", response_model=EventOut)
@@ -200,23 +199,22 @@ def update_event(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    event = _get_owned_or_404(Event, event_id, current_user.id, db)
-    for field, value in event_update.model_dump(exclude_unset=True).items():
-        setattr(event, field, value)
-    if event.end_time <= event.start_time:
+    try:
+        return update_event_for_user(db, current_user, event_id, event_update)
+    except EventNotFoundError:
+        raise HTTPException(status_code=404, detail="Event not found")
+    except InvalidTimeRangeError:
         raise HTTPException(status_code=422, detail="end_time debe ser posterior a start_time")
-    db.commit()
-    db.refresh(event)
-    return event
 
 
 @app.delete("/events/{event_id}", status_code=204)
 def delete_event(
     event_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
-    event = _get_owned_or_404(Event, event_id, current_user.id, db)
-    db.delete(event)
-    db.commit()
+    try:
+        delete_event_for_user(db, current_user, event_id)
+    except EventNotFoundError:
+        raise HTTPException(status_code=404, detail="Event not found")
     return Response(status_code=204)
 
 

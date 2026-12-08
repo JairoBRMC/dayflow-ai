@@ -127,6 +127,10 @@ def test_chat_passes_tool_definitions_to_groq(created_conversation, fake_groq):
         "update_task",
         "list_tasks",
         "delete_task",
+        "create_event",
+        "update_event",
+        "list_events",
+        "delete_event",
     }
 
 
@@ -408,6 +412,224 @@ def test_chat_delete_task_tool_call_cannot_touch_another_users_task(
     assert unchanged.status_code == 200
 
     client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
+
+
+def test_chat_executes_create_event_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call(
+                    "call_1",
+                    "create_event",
+                    {
+                        "title": "Dentista",
+                        "start_time": "2099-01-01T10:00:00Z",
+                        "end_time": "2099-01-01T11:00:00Z",
+                    },
+                )
+            ]
+        ),
+        _fake_message(content="Listo, he creado el evento del dentista."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "crea un evento para ir al dentista mañana a las 10"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Listo, he creado el evento del dentista."
+
+    events = client.get("/events", headers=headers).json()
+    created = [e for e in events if e["title"] == "Dentista"]
+    assert len(created) == 1
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert tool_result["id"] == created[0]["id"]
+
+    client.delete(f"/events/{created[0]['id']}", headers=headers)
+
+
+def test_chat_executes_update_event_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    event = client.post(
+        "/events",
+        json={
+            "title": "Evento para mover",
+            "start_time": "2099-01-01T10:00:00Z",
+            "end_time": "2099-01-01T11:00:00Z",
+        },
+        headers=headers,
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call(
+                    "call_1",
+                    "update_event",
+                    {"event_id": event["id"], "start_time": "2099-01-02T10:00:00Z", "end_time": "2099-01-02T11:00:00Z"},
+                )
+            ]
+        ),
+        _fake_message(content="Movido al día siguiente."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "mueve ese evento un día"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Movido al día siguiente."
+
+    updated = client.get(f"/events/{event['id']}", headers=headers).json()
+    assert updated["start_time"].startswith("2099-01-02")
+
+    client.delete(f"/events/{event['id']}", headers=headers)
+
+
+def test_chat_update_event_tool_call_rejects_invalid_time_range(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    event = client.post(
+        "/events",
+        json={
+            "title": "Evento con rango inválido",
+            "start_time": "2099-01-01T10:00:00Z",
+            "end_time": "2099-01-01T11:00:00Z",
+        },
+        headers=headers,
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call("call_1", "update_event", {"event_id": event["id"], "end_time": "2099-01-01T09:00:00Z"})
+            ]
+        ),
+        _fake_message(content="Ese rango no es válido."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "cambia el fin del evento"}, headers=headers
+    )
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+    unchanged = client.get(f"/events/{event['id']}", headers=headers).json()
+    assert unchanged["end_time"] == "2099-01-01T11:00:00Z"
+
+    client.delete(f"/events/{event['id']}", headers=headers)
+
+
+def test_chat_executes_list_events_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    event = client.post(
+        "/events",
+        json={
+            "title": "Evento listado",
+            "start_time": "2099-01-01T10:00:00Z",
+            "end_time": "2099-01-01T11:00:00Z",
+        },
+        headers=headers,
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "list_events", {})]),
+        _fake_message(content="Tienes un evento próximo."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "¿qué eventos tengo?"}, headers=headers
+    )
+    assert response.status_code == 200
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert any(e["title"] == "Evento listado" for e in tool_result)
+
+    client.delete(f"/events/{event['id']}", headers=headers)
+
+
+def test_chat_executes_delete_event_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    event = client.post(
+        "/events",
+        json={
+            "title": "Evento para borrar",
+            "start_time": "2099-01-01T10:00:00Z",
+            "end_time": "2099-01-01T11:00:00Z",
+        },
+        headers=headers,
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "delete_event", {"event_id": event["id"]})]),
+        _fake_message(content="Borrado."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra ese evento"}, headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Borrado."
+
+    assert client.get(f"/events/{event['id']}", headers=headers).status_code == 404
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert tool_result == {"deleted": True, "event_id": event["id"]}
+
+
+def test_chat_event_tool_call_with_unknown_event_id_returns_error_to_model(created_conversation, fake_groq):
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[_fake_tool_call("call_1", "delete_event", {"event_id": str(uuid.uuid4())})]
+        ),
+        _fake_message(content="No encontré ese evento."),
+    ]
+    conversation, headers = created_conversation
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra el evento X"}, headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "No encontré ese evento."
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+
+def test_chat_event_tool_call_cannot_touch_another_users_event(created_conversation, other_user_headers, fake_groq):
+    conversation, headers = created_conversation
+    other_event = client.post(
+        "/events",
+        json={
+            "title": "Evento de otro usuario",
+            "start_time": "2099-01-01T10:00:00Z",
+            "end_time": "2099-01-01T11:00:00Z",
+        },
+        headers=other_user_headers,
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[_fake_tool_call("call_1", "delete_event", {"event_id": other_event["id"]})]
+        ),
+        _fake_message(content="No encontré ese evento."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra ese evento"}, headers=headers
+    )
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+    unchanged = client.get(f"/events/{other_event['id']}", headers=other_user_headers)
+    assert unchanged.status_code == 200
+
+    client.delete(f"/events/{other_event['id']}", headers=other_user_headers)
 
 
 def test_chat_stops_after_max_tool_rounds(created_conversation, fake_groq):

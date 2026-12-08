@@ -13,7 +13,7 @@ Asistente inteligente para organizar tareas y objetivos personales, con un chat 
 - **Validación:** Pydantic v2
 - **Migraciones:** Alembic
 - **Tests:** pytest + `TestClient` de FastAPI
-- **IA:** Groq para el chat, con RAG básico (tareas/eventos reales del usuario como contexto) y function calling (`create_task`/`update_task`/`list_tasks`/`delete_task`, ejecutadas de verdad contra la base de datos)
+- **IA:** Groq para el chat, con RAG básico (tareas/eventos reales del usuario como contexto) y function calling sobre tareas y eventos (`create_task`/`update_task`/`list_tasks`/`delete_task`, `create_event`/`update_event`/`list_events`/`delete_event`, ejecutadas de verdad contra la base de datos)
 - **Infraestructura:** Docker, GitHub Actions (planeado)
 
 Más detalle del modelo de datos y los endpoints en [backend/README.md](backend/README.md).
@@ -74,7 +74,7 @@ La app queda en `http://localhost:5173` (o el puerto que Vite elija si ese está
 ## Roadmap
 - [x] Backend base: CRUD de `Task` y `Event`, autenticación JWT (registro/login/refresh), endpoints protegidos y filtrados por usuario
 - [x] Frontend: setup del proyecto, capa de API con refresh automático, autenticación (login/registro/sesión persistida), lista de tareas (crear, editar, borrar, filtrar por status/priority), calendario (eventos agrupados por fecha; crear/editar/borrar), chat (sidebar de conversaciones + mensajes, conectado a `POST /conversations/{id}/chat`), y un pulido general (Tailwind CSS, spinners y mensajes de error consistentes en toda la app) — falta tests de frontend
-- [x] Chat con IA para planificación diaria — `Conversation`/`ChatMessage`, `POST /conversations/{id}/chat` (Groq, con historial, RAG básico sobre las tareas/eventos reales del usuario, y function calling para crear/editar/listar/borrar tareas) y su interfaz ya funcionan; falta function calling para `Event`, y RAG/function calling más avanzados (embeddings, más herramientas)
+- [x] Chat con IA para planificación diaria — `Conversation`/`ChatMessage`, `POST /conversations/{id}/chat` (Groq, con historial, RAG básico sobre las tareas/eventos reales del usuario, y function calling para crear/editar/listar/borrar tareas y eventos) y su interfaz ya funcionan; falta RAG/function calling más avanzados (embeddings, más herramientas)
 - [ ] Estadísticas
 - [x] Tests (pytest, base de datos de test dedicada) — falta CI/CD y tests de frontend
 - [ ] Despliegue

@@ -1,6 +1,6 @@
 """Function calling para el chat: qué funciones puede pedir Groq (TOOLS) y cómo se
 ejecutan de verdad contra la DB (execute_tool_call), reusando la misma lógica que
-los endpoints HTTP de /tasks (ver task_tools.py)."""
+los endpoints HTTP de /tasks y /events (ver task_tools.py/event_tools.py)."""
 
 import json
 import uuid
@@ -8,8 +8,16 @@ import uuid
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from event_tools import (
+    EventNotFoundError,
+    InvalidTimeRangeError,
+    create_event_for_user,
+    delete_event_for_user,
+    list_events_for_user,
+    update_event_for_user,
+)
 from models import User
-from schemas import TaskCreate, TaskOut, TaskUpdate
+from schemas import EventCreate, EventOut, EventUpdate, TaskCreate, TaskOut, TaskUpdate
 from task_tools import (
     TaskNotFoundError,
     create_task_for_user,
@@ -117,6 +125,94 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_event",
+            "description": "Crea un nuevo evento en el calendario del usuario autenticado.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Título del evento."},
+                    "description": {
+                        "type": "string",
+                        "description": "Detalle adicional del evento, opcional.",
+                    },
+                    "start_time": {
+                        "type": "string",
+                        "description": "Inicio del evento, en formato ISO 8601 (ej. 2026-12-10T09:00:00Z). Usa UTC.",
+                    },
+                    "end_time": {
+                        "type": "string",
+                        "description": (
+                            "Fin del evento, en formato ISO 8601. Tiene que ser posterior a "
+                            "start_time. Usa UTC."
+                        ),
+                    },
+                },
+                "required": ["title", "start_time", "end_time"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_event",
+            "description": (
+                "Actualiza un evento existente del usuario autenticado. Es una "
+                "actualización parcial: solo cambian los campos que se indiquen, "
+                "el resto queda como estaba. Para saber el event_id de un evento "
+                "normalmente hace falta llamar antes a list_events."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "description": "UUID del evento a actualizar.",
+                    },
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "start_time": {"type": "string", "description": "ISO 8601, UTC."},
+                    "end_time": {"type": "string", "description": "ISO 8601, UTC."},
+                },
+                "required": ["event_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_events",
+            "description": (
+                "Lista los eventos del calendario del usuario autenticado, ordenados "
+                "por start_time. Úsala para saber qué eventos existen y sus ids antes "
+                "de editar o borrar uno."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_event",
+            "description": (
+                "Borra permanentemente un evento del usuario autenticado. Para saber "
+                "el event_id de un evento normalmente hace falta llamar antes a "
+                "list_events."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "event_id": {
+                        "type": "string",
+                        "description": "UUID del evento a borrar.",
+                    },
+                },
+                "required": ["event_id"],
+            },
+        },
+    },
 ]
 
 
@@ -156,13 +252,39 @@ def execute_tool_call(name: str, raw_arguments: str, db: Session, user: User) ->
             delete_task_for_user(db, user, uuid.UUID(task_id))
             return json.dumps({"deleted": True, "task_id": task_id})
 
+        if name == "create_event":
+            event = create_event_for_user(db, user, EventCreate(**arguments))
+            return EventOut.model_validate(event).model_dump_json()
+
+        if name == "update_event":
+            event_id = arguments.pop("event_id", None)
+            if event_id is None:
+                return json.dumps({"error": "Falta el campo event_id."})
+            event = update_event_for_user(db, user, uuid.UUID(event_id), EventUpdate(**arguments))
+            return EventOut.model_validate(event).model_dump_json()
+
+        if name == "list_events":
+            events = list_events_for_user(db, user)
+            return json.dumps([EventOut.model_validate(event).model_dump(mode="json") for event in events])
+
+        if name == "delete_event":
+            event_id = arguments.get("event_id")
+            if event_id is None:
+                return json.dumps({"error": "Falta el campo event_id."})
+            delete_event_for_user(db, user, uuid.UUID(event_id))
+            return json.dumps({"deleted": True, "event_id": event_id})
+
         return json.dumps({"error": f"Función desconocida: {name}"})
     except TaskNotFoundError:
         return json.dumps({"error": "No existe ninguna tarea con ese id para este usuario."})
+    except EventNotFoundError:
+        return json.dumps({"error": "No existe ningún evento con ese id para este usuario."})
+    except InvalidTimeRangeError:
+        return json.dumps({"error": "end_time debe ser posterior a start_time."})
     except ValidationError as exc:
         # pydantic.ValidationError hereda de ValueError -- tiene que comprobarse
         # antes que el except ValueError genérico de abajo, o nunca se alcanzaría.
         return json.dumps({"error": f"Argumentos inválidos: {exc}"})
     except ValueError:
         # uuid.UUID(...) con un string que no es un UUID válido cae aquí.
-        return json.dumps({"error": "task_id no es un UUID válido."})
+        return json.dumps({"error": "El id indicado no es un UUID válido."})
