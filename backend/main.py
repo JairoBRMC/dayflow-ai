@@ -17,6 +17,7 @@ from auth import (
     verify_password,
 )
 from database import Base, get_db
+from function_calling import TOOLS, execute_tool_call
 from groq_client import get_chat_completion
 from models import ChatMessage, Conversation, Event, Task, User
 from rag import build_context_message
@@ -39,6 +40,7 @@ from schemas import (
     UserCreate,
     UserOut,
 )
+from task_tools import TaskNotFoundError, create_task_for_user, list_tasks_for_user, update_task_for_user
 
 app = FastAPI(title="Dayflow AI")
 
@@ -117,11 +119,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 @app.post("/tasks", response_model=TaskOut)
 def create_task(task: TaskCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    new_task = Task(**task.model_dump(), user_id=current_user.id)
-    db.add(new_task)
-    db.commit()
-    db.refresh(new_task)
-    return new_task
+    return create_task_for_user(db, current_user, task)
 
 
 @app.get("/tasks", response_model=list[TaskOut])
@@ -131,12 +129,7 @@ def list_tasks(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(Task).filter(Task.user_id == current_user.id)
-    if status is not None:
-        query = query.filter(Task.status == status)
-    if priority is not None:
-        query = query.filter(Task.priority == priority)
-    return query.order_by(Task.created_at.desc()).all()
+    return list_tasks_for_user(db, current_user, status, priority)
 
 
 @app.get("/tasks/{task_id}", response_model=TaskOut)
@@ -151,12 +144,14 @@ def update_task(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    task = _get_owned_or_404(Task, task_id, current_user.id, db)
-    for field, value in task_update.model_dump(exclude_unset=True).items():
-        setattr(task, field, value)
-    db.commit()
-    db.refresh(task)
-    return task
+    # create_task/list_tasks/update_task_for_user son las mismas funciones que
+    # ejecuta de verdad la tool-call "update_task" del chat (ver function_calling.py)
+    # -- TaskNotFoundError es la versión "sin HTTP" de _get_owned_or_404, para que
+    # esa lógica también la pueda usar el chat sin depender de FastAPI.
+    try:
+        return update_task_for_user(db, current_user, task_id, task_update)
+    except TaskNotFoundError:
+        raise HTTPException(status_code=404, detail="Task not found")
 
 
 @app.delete("/tasks/{task_id}", status_code=204)
@@ -274,6 +269,40 @@ def delete_conversation(
     return Response(status_code=204)
 
 
+# Tope de idas y vueltas con Groq dentro de un mismo POST /chat cuando pide
+# function calls encadenadas (p. ej. list_tasks y luego create_task). Es una red
+# de seguridad, no un límite esperado en uso normal -- si un modelo se queda
+# pidiendo funciones sin parar, esto evita que la petición se quede colgada.
+MAX_TOOL_ROUNDS = 4
+
+
+def _run_chat_with_tools(groq_messages: list[dict], db: Session, current_user: User) -> str:
+    """Llama a Groq con las TOOLS disponibles. Si responde pidiendo una o más
+    function calls, las ejecuta de verdad contra la DB (execute_tool_call, que
+    reusa task_tools.py -- la misma lógica que /tasks) y vuelve a preguntarle con
+    el resultado, hasta que conteste en lenguaje natural sin pedir más funciones."""
+    conversation = list(groq_messages)
+
+    for _ in range(MAX_TOOL_ROUNDS):
+        message = get_chat_completion(conversation, tools=TOOLS)
+
+        if not message.tool_calls:
+            return message.content or ""
+
+        conversation.append(
+            {
+                "role": "assistant",
+                "content": message.content,
+                "tool_calls": [tool_call.model_dump() for tool_call in message.tool_calls],
+            }
+        )
+        for tool_call in message.tool_calls:
+            result = execute_tool_call(tool_call.function.name, tool_call.function.arguments, db, current_user)
+            conversation.append({"role": "tool", "tool_call_id": tool_call.id, "content": result})
+
+    return message.content or "No he podido completar la petición, inténtalo de nuevo."
+
+
 @app.post("/conversations/{conversation_id}/chat", response_model=MessageOut)
 def chat(
     conversation_id: uuid.UUID,
@@ -303,7 +332,7 @@ def chat(
     ]
 
     try:
-        reply_content = get_chat_completion(groq_messages)
+        reply_content = _run_chat_with_tools(groq_messages, db, current_user)
     except GroqAPIError as exc:
         raise HTTPException(status_code=502, detail="No se pudo obtener respuesta de Groq") from exc
 

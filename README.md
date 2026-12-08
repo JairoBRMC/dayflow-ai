@@ -3,7 +3,7 @@
 Asistente inteligente para organizar tareas y objetivos personales, con un chat de IA que ayuda a planificar el día.
 
 ## Estado del proyecto
-🚧 En desarrollo activo — backend con auth, tareas, eventos y chat con IA (con RAG básico sobre las tareas/eventos reales del usuario) funcionando; frontend con login/registro, lista de tareas, calendario y chat ya conectados al backend, con estilos de Tailwind y estados de carga/error consistentes. Queda function calling en el chat (ver [Roadmap](#roadmap)).
+🚧 En desarrollo activo — backend con auth, tareas, eventos y chat con IA (RAG básico sobre las tareas/eventos reales del usuario, y function calling para crear/editar/listar tareas desde el propio chat) funcionando; frontend con login/registro, lista de tareas, calendario y chat ya conectados al backend, con estilos de Tailwind y estados de carga/error consistentes (ver [Roadmap](#roadmap)).
 
 ## Stack
 - **Frontend:** React 19 + TypeScript, Vite, `react-router-dom`, `axios`, Tailwind CSS v4
@@ -13,7 +13,7 @@ Asistente inteligente para organizar tareas y objetivos personales, con un chat 
 - **Validación:** Pydantic v2
 - **Migraciones:** Alembic
 - **Tests:** pytest + `TestClient` de FastAPI
-- **IA:** Groq para el chat, con RAG básico (tareas/eventos reales del usuario como contexto) — function calling planeado, todavía no implementado
+- **IA:** Groq para el chat, con RAG básico (tareas/eventos reales del usuario como contexto) y function calling (`create_task`/`update_task`/`list_tasks`, ejecutadas de verdad contra la base de datos)
 - **Infraestructura:** Docker, GitHub Actions (planeado)
 
 Más detalle del modelo de datos y los endpoints en [backend/README.md](backend/README.md).
@@ -74,7 +74,7 @@ La app queda en `http://localhost:5173` (o el puerto que Vite elija si ese está
 ## Roadmap
 - [x] Backend base: CRUD de `Task` y `Event`, autenticación JWT (registro/login/refresh), endpoints protegidos y filtrados por usuario
 - [x] Frontend: setup del proyecto, capa de API con refresh automático, autenticación (login/registro/sesión persistida), lista de tareas (crear, editar, borrar, filtrar por status/priority), calendario (eventos agrupados por fecha; crear/editar/borrar), chat (sidebar de conversaciones + mensajes, conectado a `POST /conversations/{id}/chat`), y un pulido general (Tailwind CSS, spinners y mensajes de error consistentes en toda la app) — falta tests de frontend
-- [ ] Chat con IA para planificación diaria — `Conversation`/`ChatMessage`, `POST /conversations/{id}/chat` (Groq, con historial + RAG básico sobre las tareas/eventos reales del usuario) y su interfaz ya funcionan; falta function calling (que el chat pueda crear/editar/borrar tareas y eventos, no solo leerlos)
+- [x] Chat con IA para planificación diaria — `Conversation`/`ChatMessage`, `POST /conversations/{id}/chat` (Groq, con historial, RAG básico sobre las tareas/eventos reales del usuario, y function calling para crear/editar/listar tareas) y su interfaz ya funcionan; falta function calling para `Event`, borrar tareas desde el chat, y RAG/function calling más avanzados (embeddings, más herramientas)
 - [ ] Estadísticas
 - [x] Tests (pytest, base de datos de test dedicada) — falta CI/CD y tests de frontend
 - [ ] Despliegue

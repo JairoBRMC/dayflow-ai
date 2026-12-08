@@ -1,3 +1,5 @@
+import json
+import types
 import uuid
 
 import httpx
@@ -10,20 +12,48 @@ import main
 client = TestClient(main.app)
 
 
+def _fake_tool_call(call_id: str, name: str, arguments: dict) -> types.SimpleNamespace:
+    arguments_json = json.dumps(arguments)
+    function = types.SimpleNamespace(name=name, arguments=arguments_json)
+    tool_call = types.SimpleNamespace(id=call_id, type="function", function=function)
+    tool_call.model_dump = lambda: {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": name, "arguments": arguments_json},
+    }
+    return tool_call
+
+
+def _fake_message(content: str | None = None, tool_calls: list | None = None) -> types.SimpleNamespace:
+    """El mensaje de respuesta real del SDK de Groq tiene .content y .tool_calls
+    (y cada tool_call tiene .id/.type/.function.name/.function.arguments, más un
+    .model_dump() -- ver groq_client.py). Este doble imita exactamente esa forma."""
+    return types.SimpleNamespace(content=content, tool_calls=tool_calls)
+
+
 @pytest.fixture
 def fake_groq(monkeypatch):
     """Sustituye la llamada real a Groq por un doble determinista y sin red: los
     tests de este archivo no deben depender de la API externa ni gastar cuota.
-    La conectividad real con Groq se comprueba aparte (ver groq_client.py), no en
-    la suite automatizada."""
-    calls = []
+    Por defecto responde con un solo mensaje de texto ("respuesta simulada") sin
+    pedir ninguna tool call; los tests de function calling sustituyen
+    `.responses` por su propia cola de mensajes para simular que Groq pide una
+    función antes de responder en lenguaje natural."""
+    state = types.SimpleNamespace(
+        calls=[],
+        tools_received=[],
+        responses=[_fake_message(content="respuesta simulada")],
+    )
 
-    def _fake(messages):
-        calls.append(messages)
-        return "respuesta simulada"
+    def _fake(messages, tools=None):
+        state.calls.append(messages)
+        state.tools_received.append(tools)
+        if len(state.responses) > 1:
+            return state.responses.pop(0)
+        return state.responses[0]
 
     monkeypatch.setattr(main, "get_chat_completion", _fake)
-    return calls
+    return state
 
 
 @pytest.fixture
@@ -46,14 +76,14 @@ def test_chat_not_found_returns_404(auth_headers, fake_groq):
         f"/conversations/{uuid.uuid4()}/chat", json={"message": "hola"}, headers=auth_headers
     )
     assert response.status_code == 404
-    assert fake_groq == []  # ni se debería haber llamado a Groq
+    assert fake_groq.calls == []  # ni se debería haber llamado a Groq
 
 
 def test_chat_rejects_empty_message(created_conversation, fake_groq):
     conversation, headers = created_conversation
     response = client.post(f"/conversations/{conversation['id']}/chat", json={"message": ""}, headers=headers)
     assert response.status_code == 422
-    assert fake_groq == []
+    assert fake_groq.calls == []
 
 
 def test_chat_saves_and_returns_assistant_reply(created_conversation, fake_groq):
@@ -81,10 +111,18 @@ def test_chat_sends_full_history_to_groq(created_conversation, fake_groq):
     # en la segunda llamada, Groq debería recibir el mensaje de sistema (RAG) más
     # los 3 mensajes previos (user, assistant, user) para "recordar" la
     # conversación, no solo el último mensaje
-    second_call_messages = fake_groq[1]
+    second_call_messages = fake_groq.calls[1]
     assert second_call_messages[0]["role"] == "system"
     assert [m["role"] for m in second_call_messages[1:]] == ["user", "assistant", "user"]
     assert [m["content"] for m in second_call_messages[1:]] == ["primero", "respuesta simulada", "segundo"]
+
+
+def test_chat_passes_tool_definitions_to_groq(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
+
+    assert fake_groq.tools_received[0] == main.TOOLS
+    assert {tool["function"]["name"] for tool in main.TOOLS} == {"create_task", "update_task", "list_tasks"}
 
 
 def test_chat_system_message_includes_real_tasks_and_events(created_conversation, fake_groq):
@@ -104,7 +142,7 @@ def test_chat_system_message_includes_real_tasks_and_events(created_conversation
 
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
-    system_content = fake_groq[0][0]["content"]
+    system_content = fake_groq.calls[0][0]["content"]
     assert "Comprar leche" in system_content
     assert "Reunión de equipo" in system_content
 
@@ -119,7 +157,7 @@ def test_chat_system_message_excludes_done_tasks(created_conversation, fake_groq
 
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
-    system_content = fake_groq[0][0]["content"]
+    system_content = fake_groq.calls[0][0]["content"]
     assert "Tarea ya terminada" not in system_content
 
     client.delete(f"/tasks/{task['id']}", headers=headers)
@@ -139,7 +177,7 @@ def test_chat_system_message_excludes_past_events(created_conversation, fake_gro
 
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
-    system_content = fake_groq[0][0]["content"]
+    system_content = fake_groq.calls[0][0]["content"]
     assert "Evento que ya pasó" not in system_content
 
     client.delete(f"/events/{event['id']}", headers=headers)
@@ -153,7 +191,7 @@ def test_chat_system_message_excludes_other_users_data(created_conversation, oth
 
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
-    system_content = fake_groq[0][0]["content"]
+    system_content = fake_groq.calls[0][0]["content"]
     assert "Tarea de otro usuario" not in system_content
 
     client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
@@ -165,13 +203,13 @@ def test_chat_cannot_use_another_users_conversation(created_conversation, other_
         f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=other_user_headers
     )
     assert response.status_code == 404
-    assert fake_groq == []
+    assert fake_groq.calls == []
 
 
 def test_chat_returns_502_when_groq_fails(created_conversation, monkeypatch):
     conversation, headers = created_conversation
 
-    def _broken(messages):
+    def _broken(messages, tools=None):
         request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
         raise GroqAPIError("boom", request, body=None)
 
@@ -183,3 +221,150 @@ def test_chat_returns_502_when_groq_fails(created_conversation, monkeypatch):
     # el mensaje del usuario sí debe quedar guardado aunque Groq falle
     detail = client.get(f"/conversations/{conversation['id']}", headers=headers).json()
     assert [(m["role"], m["content"]) for m in detail["messages"]] == [("user", "hola")]
+
+
+# --- Function calling: Groq pide ejecutar una función de verdad -------------
+
+
+def test_chat_executes_create_task_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[_fake_tool_call("call_1", "create_task", {"title": "Comprar pan", "priority": "high"})]
+        ),
+        _fake_message(content="Listo, he creado la tarea de comprar pan."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "crea una tarea para comprar pan, prioridad alta"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Listo, he creado la tarea de comprar pan."
+
+    tasks = client.get("/tasks", headers=headers).json()
+    created = [t for t in tasks if t["title"] == "Comprar pan"]
+    assert len(created) == 1
+    assert created[0]["priority"] == "high"
+
+    # lo que vuelve a Groq como mensaje role="tool" es el resultado real (con el
+    # id de verdad que asignó la DB), no un texto inventado por el propio modelo
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert tool_result["id"] == created[0]["id"]
+    assert tool_result["title"] == "Comprar pan"
+
+    client.delete(f"/tasks/{created[0]['id']}", headers=headers)
+
+
+def test_chat_executes_update_task_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    task = client.post("/tasks", json={"title": "Tarea para marcar"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[_fake_tool_call("call_1", "update_task", {"task_id": task["id"], "status": "done"})]
+        ),
+        _fake_message(content="Marcada como hecha."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "marca esa tarea como hecha"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Marcada como hecha."
+
+    updated = client.get(f"/tasks/{task['id']}", headers=headers).json()
+    assert updated["status"] == "done"
+
+    client.delete(f"/tasks/{task['id']}", headers=headers)
+
+
+def test_chat_executes_list_tasks_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    task = client.post("/tasks", json={"title": "Tarea listada"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "list_tasks", {})]),
+        _fake_message(content="Tienes una tarea pendiente."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "¿qué tareas tengo?"}, headers=headers
+    )
+    assert response.status_code == 200
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert any(t["title"] == "Tarea listada" for t in tool_result)
+
+    client.delete(f"/tasks/{task['id']}", headers=headers)
+
+
+def test_chat_tool_call_with_unknown_task_id_returns_error_to_model(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call("call_1", "update_task", {"task_id": str(uuid.uuid4()), "status": "done"})
+            ]
+        ),
+        _fake_message(content="No encontré esa tarea."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "marca la tarea X como hecha"},
+        headers=headers,
+    )
+    # la petición HTTP en sí sale bien (200): el error de "no existe" se lo
+    # cuenta el tool-result a Groq, no se propaga como fallo de la API
+    assert response.status_code == 200
+    assert response.json()["content"] == "No encontré esa tarea."
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+
+def test_chat_tool_call_cannot_touch_another_users_task(created_conversation, other_user_headers, fake_groq):
+    conversation, headers = created_conversation
+    other_task = client.post(
+        "/tasks", json={"title": "Tarea de otro usuario"}, headers=other_user_headers
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call("call_1", "update_task", {"task_id": other_task["id"], "status": "done"})
+            ]
+        ),
+        _fake_message(content="No encontré esa tarea."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "marca esa tarea como hecha"}, headers=headers
+    )
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+    unchanged = client.get(f"/tasks/{other_task['id']}", headers=other_user_headers).json()
+    assert unchanged["status"] == "pending"
+
+    client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
+
+
+def test_chat_stops_after_max_tool_rounds(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    # Groq pidiendo tool calls sin parar, sin responder nunca en texto -- no debe
+    # colgar la petición ni reventar, solo parar tras MAX_TOOL_ROUNDS intentos.
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call(f"call_{i}", "list_tasks", {})]) for i in range(10)
+    ]
+
+    response = client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
+
+    assert response.status_code == 200
+    assert len(fake_groq.calls) == main.MAX_TOOL_ROUNDS
+    assert response.json()["content"] == "No he podido completar la petición, inténtalo de nuevo."

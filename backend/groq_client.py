@@ -24,8 +24,15 @@ def _get_client() -> Groq:
     return Groq(api_key=api_key)
 
 
-def get_chat_completion(messages: list[dict]) -> str:
+def get_chat_completion(messages: list[dict], tools: list[dict] | None = None):
     """Envía el historial de mensajes (formato OpenAI: [{"role": ..., "content": ...}])
-    a Groq y devuelve el contenido de la respuesta del asistente."""
-    completion = _get_client().chat.completions.create(model=GROQ_MODEL, messages=messages)
-    return completion.choices[0].message.content
+    a Groq y devuelve el mensaje de respuesta completo del SDK (no solo el texto):
+    cuando se pasan `tools`, Groq puede responder pidiendo una function call en vez
+    de texto, y quien llama necesita poder leer `message.tool_calls`, no solo
+    `message.content`."""
+    kwargs = {"model": GROQ_MODEL, "messages": messages}
+    if tools:
+        kwargs["tools"] = tools
+        kwargs["tool_choice"] = "auto"
+    completion = _get_client().chat.completions.create(**kwargs)
+    return completion.choices[0].message

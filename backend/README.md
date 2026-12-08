@@ -105,9 +105,9 @@ El access token dura 30 minutos; el refresh, 7 días. No hay revocación de toke
 | `GET /conversations` | Lista las conversaciones del usuario, más reciente primero. |
 | `GET /conversations/{id}` | La conversación con todos sus mensajes (`messages: []` si no tiene ninguno). `404` si no existe o no es tuya. |
 | `DELETE /conversations/{id}` | Borra la conversación y sus mensajes (cascada). `204` si se borró, `404` si no existía. |
-| `POST /conversations/{id}/chat` | Body JSON `{message}`. Guarda el mensaje, llama a Groq con el historial de la conversación **más un mensaje de sistema con las tareas pendientes/en progreso y los eventos próximos reales del usuario** (RAG básico, ver `rag.py`), guarda y devuelve la respuesta del asistente. `502` si Groq falla (el mensaje del usuario queda guardado igualmente). |
+| `POST /conversations/{id}/chat` | Body JSON `{message}`. Guarda el mensaje, llama a Groq con el historial de la conversación **más un mensaje de sistema con las tareas pendientes/en progreso y los eventos próximos reales del usuario** (RAG básico, ver `rag.py`), **y la posibilidad de pedir `create_task`/`update_task`/`list_tasks`** (function calling, ver `function_calling.py`) — si las pide, se ejecutan de verdad contra la base de datos y se le vuelve a preguntar con el resultado hasta que responda en lenguaje natural. Guarda y devuelve esa respuesta final. `502` si Groq falla (el mensaje del usuario queda guardado igualmente). |
 
-El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. El contexto de RAG excluye tareas `done` y eventos ya pasados (no aportan a planificar), y solo mira las filas del propio usuario. Todavía no hace function calling: Groq puede leer las tareas/eventos del usuario para responder, pero no puede crearlas, editarlas ni borrarlas desde el chat.
+El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. El contexto de RAG excluye tareas `done` y eventos ya pasados (no aportan a planificar), y solo mira las filas del propio usuario — las tres funciones de function calling también están limitadas al usuario autenticado (igual que cualquier otro endpoint): no se puede editar ni leer la tarea de otro usuario desde el chat. Por ahora el function calling solo cubre `Task` (crear, editar, listar; falta borrar) — `Event` todavía no tiene funciones equivalentes.
 
 Para probar la API de forma interactiva: `http://localhost:8000/docs` (el botón "Authorize" acepta las credenciales de `/auth/login` directamente).
 
@@ -117,7 +117,7 @@ Para probar la API de forma interactiva: `http://localhost:8000/docs` (el botón
 pytest
 ```
 
-No hace falta `GROQ_API_KEY` para correr los tests: `tests/test_chat.py` sustituye la llamada real a Groq por un doble determinista (ver el fixture `fake_groq`), así que la suite no gasta cuota ni depende de la red. La conectividad real con Groq se comprueba a mano (llamando a `groq_client.get_chat_completion` directamente), no en pytest.
+No hace falta `GROQ_API_KEY` para correr los tests: `tests/test_chat.py` sustituye la llamada real a Groq por un doble determinista (ver el fixture `fake_groq`, que también puede simular que Groq pide una function call antes de responder), así que la suite no gasta cuota ni depende de la red. La conectividad real con Groq (y que de verdad decida llamar a las funciones cuando tiene sentido) se comprueba a mano, no en pytest.
 
 Los tests usan una base de datos de Postgres aparte (`db_test` en el [docker-compose.yml](../docker-compose.yml) de la raíz, puerto `5434`), nunca la de desarrollo. `tests/conftest.py` lee `TEST_DATABASE_URL` del `.env` y le aplica las migraciones de Alembic automáticamente antes del primer test, así que solo hace falta tener el contenedor `db_test` levantado (`docker-compose up -d` desde la raíz ya lo incluye).
 
