@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 
 from models import User
 from schemas import TaskCreate, TaskOut, TaskUpdate
-from task_tools import TaskNotFoundError, create_task_for_user, list_tasks_for_user, update_task_for_user
+from task_tools import (
+    TaskNotFoundError,
+    create_task_for_user,
+    delete_task_for_user,
+    list_tasks_for_user,
+    update_task_for_user,
+)
 
 TOOLS = [
     {
@@ -90,6 +96,27 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_task",
+            "description": (
+                "Borra permanentemente una tarea del usuario autenticado. Para saber "
+                "el task_id de una tarea normalmente hace falta llamar antes a "
+                "list_tasks."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "description": "UUID de la tarea a borrar.",
+                    },
+                },
+                "required": ["task_id"],
+            },
+        },
+    },
 ]
 
 
@@ -121,6 +148,13 @@ def execute_tool_call(name: str, raw_arguments: str, db: Session, user: User) ->
                 db, user, status=arguments.get("status"), priority=arguments.get("priority")
             )
             return json.dumps([TaskOut.model_validate(task).model_dump(mode="json") for task in tasks])
+
+        if name == "delete_task":
+            task_id = arguments.get("task_id")
+            if task_id is None:
+                return json.dumps({"error": "Falta el campo task_id."})
+            delete_task_for_user(db, user, uuid.UUID(task_id))
+            return json.dumps({"deleted": True, "task_id": task_id})
 
         return json.dumps({"error": f"Función desconocida: {name}"})
     except TaskNotFoundError:

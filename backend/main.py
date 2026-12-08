@@ -40,7 +40,13 @@ from schemas import (
     UserCreate,
     UserOut,
 )
-from task_tools import TaskNotFoundError, create_task_for_user, list_tasks_for_user, update_task_for_user
+from task_tools import (
+    TaskNotFoundError,
+    create_task_for_user,
+    delete_task_for_user,
+    list_tasks_for_user,
+    update_task_for_user,
+)
 
 app = FastAPI(title="Dayflow AI")
 
@@ -156,9 +162,10 @@ def update_task(
 
 @app.delete("/tasks/{task_id}", status_code=204)
 def delete_task(task_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    task = _get_owned_or_404(Task, task_id, current_user.id, db)
-    db.delete(task)
-    db.commit()
+    try:
+        delete_task_for_user(db, current_user, task_id)
+    except TaskNotFoundError:
+        raise HTTPException(status_code=404, detail="Task not found")
     return Response(status_code=204)
 
 

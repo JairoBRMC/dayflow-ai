@@ -122,7 +122,12 @@ def test_chat_passes_tool_definitions_to_groq(created_conversation, fake_groq):
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
     assert fake_groq.tools_received[0] == main.TOOLS
-    assert {tool["function"]["name"] for tool in main.TOOLS} == {"create_task", "update_task", "list_tasks"}
+    assert {tool["function"]["name"] for tool in main.TOOLS} == {
+        "create_task",
+        "update_task",
+        "list_tasks",
+        "delete_task",
+    }
 
 
 def test_chat_system_message_includes_real_tasks_and_events(created_conversation, fake_groq):
@@ -302,6 +307,29 @@ def test_chat_executes_list_tasks_tool_call(created_conversation, fake_groq):
     client.delete(f"/tasks/{task['id']}", headers=headers)
 
 
+def test_chat_executes_delete_task_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    task = client.post("/tasks", json={"title": "Tarea para borrar"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "delete_task", {"task_id": task["id"]})]),
+        _fake_message(content="Borrada."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "borra esa tarea"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Borrada."
+
+    assert client.get(f"/tasks/{task['id']}", headers=headers).status_code == 404
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert tool_result == {"deleted": True, "task_id": task["id"]}
+
+
 def test_chat_tool_call_with_unknown_task_id_returns_error_to_model(created_conversation, fake_groq):
     conversation, headers = created_conversation
     fake_groq.responses = [
@@ -351,6 +379,33 @@ def test_chat_tool_call_cannot_touch_another_users_task(created_conversation, ot
 
     unchanged = client.get(f"/tasks/{other_task['id']}", headers=other_user_headers).json()
     assert unchanged["status"] == "pending"
+
+    client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
+
+
+def test_chat_delete_task_tool_call_cannot_touch_another_users_task(
+    created_conversation, other_user_headers, fake_groq
+):
+    conversation, headers = created_conversation
+    other_task = client.post(
+        "/tasks", json={"title": "Tarea de otro usuario"}, headers=other_user_headers
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "delete_task", {"task_id": other_task["id"]})]),
+        _fake_message(content="No encontré esa tarea."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra esa tarea"}, headers=headers
+    )
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+    # la tarea de verdad sigue existiendo -- no se borró nada
+    unchanged = client.get(f"/tasks/{other_task['id']}", headers=other_user_headers)
+    assert unchanged.status_code == 200
 
     client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
 

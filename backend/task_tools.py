@@ -46,3 +46,11 @@ def update_task_for_user(db: Session, user: User, task_id: uuid.UUID, data: Task
     db.commit()
     db.refresh(task)
     return task
+
+
+def delete_task_for_user(db: Session, user: User, task_id: uuid.UUID) -> None:
+    task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
+    if task is None:
+        raise TaskNotFoundError()
+    db.delete(task)
+    db.commit()
