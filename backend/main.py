@@ -50,6 +50,7 @@ from schemas import (
     MessageOut,
     Priority,
     RefreshRequest,
+    StatsOut,
     TaskCreate,
     TaskOut,
     TaskStatus,
@@ -58,6 +59,7 @@ from schemas import (
     UserCreate,
     UserOut,
 )
+from stats_tools import get_stats_for_user
 from task_tools import (
     TaskNotFoundError,
     create_task_for_user,
@@ -268,6 +270,11 @@ def delete_goal(goal_id: uuid.UUID, db: Session = Depends(get_db), current_user:
     except GoalNotFoundError:
         raise HTTPException(status_code=404, detail="Goal not found")
     return Response(status_code=204)
+
+
+@app.get("/stats", response_model=StatsOut)
+def get_stats(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return get_stats_for_user(db, current_user)
 
 
 @app.post("/conversations", response_model=ConversationOut)

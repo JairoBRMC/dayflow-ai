@@ -131,6 +131,11 @@ El access token dura 30 minutos; el refresh, 7 días. No hay revocación de toke
 
 El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. El contexto de RAG excluye tareas `done` y eventos ya pasados (no aportan a planificar), y solo mira las filas del propio usuario — las doce funciones de function calling también están limitadas al usuario autenticado (igual que cualquier otro endpoint): no se puede editar, leer ni borrar la tarea/evento/objetivo de otro usuario desde el chat. El function calling ya cubre `Task`, `Event` y `Goal` (crear, editar, listar, borrar en los tres casos), incluyendo poder agrupar una tarea bajo un objetivo (`goal_id` en `create_task`/`update_task`).
 
+### Stats
+| Método y ruta | Descripción |
+|---|---|
+| `GET /stats` | Estadísticas agregadas del usuario autenticado: tareas (total, por `status`, por `priority`, vencidas — `due_date` pasada y `status != done`), eventos (total, próximos — `end_time` futuro —, y los que caen en los próximos 7 días), y objetivos (total, vencidos — `target_date` pasada —, y cuántos tienen al menos una tarea agrupada). Solo lectura, sin filtros ni paginación; ver `stats_tools.py`. |
+
 Para probar la API de forma interactiva: `http://localhost:8000/docs` (el botón "Authorize" acepta las credenciales de `/auth/login` directamente).
 
 ## Tests

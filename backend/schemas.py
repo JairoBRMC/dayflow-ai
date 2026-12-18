@@ -142,3 +142,28 @@ class ConversationDetail(ConversationOut):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1)
+
+
+class TaskStats(BaseModel):
+    total: int
+    by_status: dict[TaskStatus, int]
+    by_priority: dict[Priority, int]
+    overdue: int
+
+
+class EventStats(BaseModel):
+    total: int
+    upcoming: int
+    next_7_days: int
+
+
+class GoalStats(BaseModel):
+    total: int
+    overdue: int
+    with_tasks: int
+
+
+class StatsOut(BaseModel):
+    tasks: TaskStats
+    events: EventStats
+    goals: GoalStats
