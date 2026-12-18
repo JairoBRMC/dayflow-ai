@@ -3,7 +3,7 @@
 Asistente inteligente para organizar tareas y objetivos personales, con un chat de IA que ayuda a planificar el día.
 
 ## Estado del proyecto
-🚧 En desarrollo activo — backend con auth, tareas, eventos, objetivos (goals), estadísticas agregadas y chat con IA (RAG básico sobre las tareas/eventos/objetivos reales del usuario, y function calling para crear/editar/listar/borrar todo ello desde el propio chat) funcionando; frontend con login/registro, lista de tareas (con agrupación opcional bajo un objetivo), calendario, una página de objetivos y chat, todo conectado al backend, con estilos de Tailwind y estados de carga/error consistentes (ver [Roadmap](#roadmap)). Las estadísticas todavía no tienen interfaz propia en el frontend, solo backend.
+🚧 En desarrollo activo — backend con auth, tareas, eventos, objetivos (goals), estadísticas agregadas y chat con IA (RAG básico sobre las tareas/eventos/objetivos reales del usuario, y function calling para crear/editar/listar/borrar todo ello desde el propio chat) funcionando; frontend con login/registro, lista de tareas (con agrupación opcional bajo un objetivo), calendario, una página de objetivos, una página de estadísticas y chat, todo conectado al backend, con estilos de Tailwind y estados de carga/error consistentes (ver [Roadmap](#roadmap)).
 
 ## Stack
 - **Frontend:** React 19 + TypeScript, Vite, `react-router-dom`, `axios`, Tailwind CSS v4
@@ -73,8 +73,8 @@ La app queda en `http://localhost:5173` (o el puerto que Vite elija si ese está
 
 ## Roadmap
 - [x] Backend base: CRUD de `Task`, `Event` y `Goal` (objetivos, para agrupar tareas; `Task.goal_id` opcional), autenticación JWT (registro/login/refresh), endpoints protegidos y filtrados por usuario
-- [x] Frontend: setup del proyecto, capa de API con refresh automático, autenticación (login/registro/sesión persistida), lista de tareas (crear, editar, borrar, filtrar por status/priority, agrupar bajo un objetivo opcional), calendario (eventos agrupados por fecha; crear/editar/borrar), objetivos (crear/editar/borrar, `GoalsPage`), chat (sidebar de conversaciones + mensajes, conectado a `POST /conversations/{id}/chat`), y un pulido general (Tailwind CSS, spinners y mensajes de error consistentes en toda la app) — falta tests de frontend
+- [x] Frontend: setup del proyecto, capa de API con refresh automático, autenticación (login/registro/sesión persistida), lista de tareas (crear, editar, borrar, filtrar por status/priority, agrupar bajo un objetivo opcional), calendario (eventos agrupados por fecha; crear/editar/borrar), objetivos (crear/editar/borrar, `GoalsPage`), estadísticas (`StatsPage`: tarjetas de totales + barras segmentadas por status/priority de tareas), chat (sidebar de conversaciones + mensajes, conectado a `POST /conversations/{id}/chat`), y un pulido general (Tailwind CSS, spinners y mensajes de error consistentes en toda la app) — falta tests de frontend
 - [x] Chat con IA para planificación diaria — `Conversation`/`ChatMessage`, `POST /conversations/{id}/chat` (Groq, con historial, RAG básico sobre las tareas/eventos/objetivos reales del usuario, y function calling para crear/editar/listar/borrar tareas, eventos y objetivos) y su interfaz ya funcionan; falta RAG/function calling más avanzados (embeddings, más herramientas)
-- [x] Estadísticas: `GET /stats` (tareas por status/priority/vencidas, eventos próximos/en los próximos 7 días, objetivos vencidos/con tareas agrupadas) — falta interfaz propia en el frontend
+- [x] Estadísticas: `GET /stats` (tareas por status/priority/vencidas, eventos próximos/en los próximos 7 días, objetivos vencidos/con tareas agrupadas), con interfaz propia en el frontend (`StatsPage`)
 - [x] Tests (pytest, base de datos de test dedicada) — falta CI/CD y tests de frontend
 - [ ] Despliegue
