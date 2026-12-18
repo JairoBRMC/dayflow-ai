@@ -10,6 +10,7 @@ export interface Task {
     status: TaskStatus;
     priority: TaskPriority;
     due_date: string | null;
+    goal_id: string | null;
 }
 
 export interface TaskFilters {
@@ -22,6 +23,7 @@ export interface TaskCreateInput {
     description?: string | null;
     priority?: TaskPriority;
     due_date?: string | null;
+    goal_id?: string | null;
 }
 
 export interface TaskUpdateInput {
@@ -30,6 +32,7 @@ export interface TaskUpdateInput {
     status?: TaskStatus;
     priority?: TaskPriority;
     due_date?: string | null;
+    goal_id?: string | null;
 }
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {

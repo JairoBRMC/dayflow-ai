@@ -9,7 +9,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     }`;
 
 // Shell autenticado: cabecera (usuario + logout), navegación entre secciones, y
-// el <Outlet /> donde App.tsx monta la página activa (tareas, calendario, chat).
+// el <Outlet /> donde App.tsx monta la página activa (tareas, calendario, objetivos, chat).
 export function DashboardPage() {
     const { user, logout } = useAuth();
 
@@ -22,6 +22,9 @@ export function DashboardPage() {
                     </NavLink>
                     <NavLink to="/calendar" className={navLinkClass}>
                         Calendario
+                    </NavLink>
+                    <NavLink to="/goals" className={navLinkClass}>
+                        Objetivos
                     </NavLink>
                     <NavLink to="/chat" className={navLinkClass}>
                         Chat

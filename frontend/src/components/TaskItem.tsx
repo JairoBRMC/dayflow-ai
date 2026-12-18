@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type Goal } from "../api/goals";
 import {
     PRIORITY_BADGE_CLASSES,
     PRIORITY_LABELS,
@@ -15,23 +16,28 @@ import { Spinner } from "./Spinner";
 
 interface TaskItemProps {
     task: Task;
+    goals: Goal[];
     onUpdate: (id: string, input: TaskUpdateInput) => Promise<void>;
     onDelete: (id: string) => Promise<void>;
 }
 
 const STATUSES: TaskStatus[] = ["pending", "in_progress", "done"];
 const PRIORITIES: TaskPriority[] = ["low", "medium", "high"];
+const NO_GOAL = "";
 
-export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
+export function TaskItem({ task, goals, onUpdate, onDelete }: TaskItemProps) {
     const [isEditing, setIsEditing] = useState(false);
     const [title, setTitle] = useState(task.title);
     const [description, setDescription] = useState(task.description ?? "");
     const [status, setStatus] = useState<TaskStatus>(task.status);
     const [priority, setPriority] = useState<TaskPriority>(task.priority);
     const [dueDate, setDueDate] = useState(task.due_date ?? "");
+    const [goalId, setGoalId] = useState(task.goal_id ?? NO_GOAL);
     const [isSaving, setIsSaving] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    const currentGoal = goals.find((goal) => goal.id === task.goal_id);
 
     function startEditing() {
         setTitle(task.title);
@@ -39,6 +45,7 @@ export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
         setStatus(task.status);
         setPriority(task.priority);
         setDueDate(task.due_date ?? "");
+        setGoalId(task.goal_id ?? NO_GOAL);
         setError(null);
         setIsEditing(true);
     }
@@ -53,6 +60,7 @@ export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
                 status,
                 priority,
                 due_date: dueDate || null,
+                goal_id: goalId || null,
             });
             setIsEditing(false);
         } catch {
@@ -121,6 +129,18 @@ export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
                         onChange={(event) => setDueDate(event.target.value)}
                         className={inputClass}
                     />
+                    <select
+                        value={goalId}
+                        onChange={(event) => setGoalId(event.target.value)}
+                        className={selectClass}
+                    >
+                        <option value={NO_GOAL}>Sin objetivo</option>
+                        {goals.map((goal) => (
+                            <option key={goal.id} value={goal.id}>
+                                {goal.title}
+                            </option>
+                        ))}
+                    </select>
                 </div>
                 <div className="flex gap-2">
                     <button type="button" onClick={handleSave} disabled={isSaving} className={primaryButtonClass}>
@@ -153,6 +173,11 @@ export function TaskItem({ task, onUpdate, onDelete }: TaskItemProps) {
                 </span>
                 {task.due_date && (
                     <span className="text-xs text-zinc-500 dark:text-zinc-400">Vence: {task.due_date}</span>
+                )}
+                {currentGoal && (
+                    <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs whitespace-nowrap text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
+                        Objetivo: {currentGoal.title}
+                    </span>
                 )}
             </div>
             {task.description && <p className="text-sm text-zinc-600 dark:text-zinc-400">{task.description}</p>}
