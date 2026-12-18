@@ -1,6 +1,7 @@
 """Function calling para el chat: qué funciones puede pedir Groq (TOOLS) y cómo se
 ejecutan de verdad contra la DB (execute_tool_call), reusando la misma lógica que
-los endpoints HTTP de /tasks y /events (ver task_tools.py/event_tools.py)."""
+los endpoints HTTP de /tasks, /events y /goals (ver task_tools.py/event_tools.py/
+goal_tools.py)."""
 
 import json
 import uuid
@@ -16,8 +17,25 @@ from event_tools import (
     list_events_for_user,
     update_event_for_user,
 )
+from goal_tools import (
+    GoalNotFoundError,
+    create_goal_for_user,
+    delete_goal_for_user,
+    list_goals_for_user,
+    update_goal_for_user,
+)
 from models import User
-from schemas import EventCreate, EventOut, EventUpdate, TaskCreate, TaskOut, TaskUpdate
+from schemas import (
+    EventCreate,
+    EventOut,
+    EventUpdate,
+    GoalCreate,
+    GoalOut,
+    GoalUpdate,
+    TaskCreate,
+    TaskOut,
+    TaskUpdate,
+)
 from task_tools import (
     TaskNotFoundError,
     create_task_for_user,
@@ -48,6 +66,14 @@ TOOLS = [
                     "due_date": {
                         "type": "string",
                         "description": "Fecha límite en formato YYYY-MM-DD, opcional.",
+                    },
+                    "goal_id": {
+                        "type": "string",
+                        "description": (
+                            "UUID de un goal (objetivo) del usuario al que agrupar esta "
+                            "tarea, opcional. Para saberlo normalmente hace falta llamar "
+                            "antes a list_goals."
+                        ),
                     },
                 },
                 "required": ["title"],
@@ -80,6 +106,10 @@ TOOLS = [
                     },
                     "priority": {"type": "string", "enum": ["low", "medium", "high"]},
                     "due_date": {"type": "string", "description": "YYYY-MM-DD"},
+                    "goal_id": {
+                        "type": "string",
+                        "description": "UUID de un goal al que agrupar esta tarea, opcional.",
+                    },
                 },
                 "required": ["task_id"],
             },
@@ -213,6 +243,90 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_goal",
+            "description": (
+                "Crea un nuevo objetivo (goal) para el usuario autenticado, para "
+                "agrupar tareas relacionadas bajo un propósito común."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Título del objetivo."},
+                    "description": {
+                        "type": "string",
+                        "description": "Detalle adicional del objetivo, opcional.",
+                    },
+                    "target_date": {
+                        "type": "string",
+                        "description": "Fecha objetivo en formato YYYY-MM-DD, opcional.",
+                    },
+                },
+                "required": ["title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_goal",
+            "description": (
+                "Actualiza un objetivo existente del usuario autenticado. Es una "
+                "actualización parcial: solo cambian los campos que se indiquen, "
+                "el resto queda como estaba. Para saber el goal_id de un objetivo "
+                "normalmente hace falta llamar antes a list_goals."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal_id": {
+                        "type": "string",
+                        "description": "UUID del objetivo a actualizar.",
+                    },
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "target_date": {"type": "string", "description": "YYYY-MM-DD"},
+                },
+                "required": ["goal_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_goals",
+            "description": (
+                "Lista los objetivos (goals) del usuario autenticado. Úsala para "
+                "saber qué objetivos existen y sus ids antes de editarlos, borrarlos, "
+                "o agrupar una tarea bajo uno de ellos."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": []},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "delete_goal",
+            "description": (
+                "Borra permanentemente un objetivo del usuario autenticado. No borra "
+                "las tareas que tuviera agrupadas, solo quedan sin objetivo asociado. "
+                "Para saber el goal_id de un objetivo normalmente hace falta llamar "
+                "antes a list_goals."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal_id": {
+                        "type": "string",
+                        "description": "UUID del objetivo a borrar.",
+                    },
+                },
+                "required": ["goal_id"],
+            },
+        },
+    },
 ]
 
 
@@ -274,11 +388,35 @@ def execute_tool_call(name: str, raw_arguments: str, db: Session, user: User) ->
             delete_event_for_user(db, user, uuid.UUID(event_id))
             return json.dumps({"deleted": True, "event_id": event_id})
 
+        if name == "create_goal":
+            goal = create_goal_for_user(db, user, GoalCreate(**arguments))
+            return GoalOut.model_validate(goal).model_dump_json()
+
+        if name == "update_goal":
+            goal_id = arguments.pop("goal_id", None)
+            if goal_id is None:
+                return json.dumps({"error": "Falta el campo goal_id."})
+            goal = update_goal_for_user(db, user, uuid.UUID(goal_id), GoalUpdate(**arguments))
+            return GoalOut.model_validate(goal).model_dump_json()
+
+        if name == "list_goals":
+            goals = list_goals_for_user(db, user)
+            return json.dumps([GoalOut.model_validate(goal).model_dump(mode="json") for goal in goals])
+
+        if name == "delete_goal":
+            goal_id = arguments.get("goal_id")
+            if goal_id is None:
+                return json.dumps({"error": "Falta el campo goal_id."})
+            delete_goal_for_user(db, user, uuid.UUID(goal_id))
+            return json.dumps({"deleted": True, "goal_id": goal_id})
+
         return json.dumps({"error": f"Función desconocida: {name}"})
     except TaskNotFoundError:
         return json.dumps({"error": "No existe ninguna tarea con ese id para este usuario."})
     except EventNotFoundError:
         return json.dumps({"error": "No existe ningún evento con ese id para este usuario."})
+    except GoalNotFoundError:
+        return json.dumps({"error": "No existe ningún objetivo con ese id para este usuario."})
     except InvalidTimeRangeError:
         return json.dumps({"error": "end_time debe ser posterior a start_time."})
     except ValidationError as exc:

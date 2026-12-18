@@ -13,6 +13,7 @@ class TaskCreate(BaseModel):
     description: Optional[str] = None
     priority: Optional[Priority] = "medium"
     due_date: Optional[date] = None
+    goal_id: Optional[uuid.UUID] = None
 
 
 class TaskUpdate(BaseModel):
@@ -21,6 +22,7 @@ class TaskUpdate(BaseModel):
     status: Optional[TaskStatus] = None
     priority: Optional[Priority] = None
     due_date: Optional[date] = None
+    goal_id: Optional[uuid.UUID] = None
 
 
 class TaskOut(BaseModel):
@@ -32,6 +34,7 @@ class TaskOut(BaseModel):
     status: str
     priority: str
     due_date: Optional[date]
+    goal_id: Optional[uuid.UUID]
 
 
 class EventCreate(BaseModel):
@@ -62,6 +65,27 @@ class EventOut(BaseModel):
     description: Optional[str]
     start_time: datetime
     end_time: datetime
+
+
+class GoalCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    target_date: Optional[date] = None
+
+
+class GoalUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    target_date: Optional[date] = None
+
+
+class GoalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    description: Optional[str]
+    target_date: Optional[date]
 
 
 class UserCreate(BaseModel):

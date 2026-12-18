@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import case
 from sqlalchemy.orm import Session
 
-from models import Event, Task
+from models import Event, Goal, Task
 
 # RAG básico: sin embeddings ni búsqueda semántica -- con lo poco que acumula un
 # usuario (tareas/eventos de uso personal), inyectar todo lo relevante directamente
@@ -12,6 +12,7 @@ from models import Event, Task
 # a medida que el usuario acumula históricos.
 MAX_TASKS = 30
 MAX_EVENTS = 30
+MAX_GOALS = 30
 
 # Orden de prioridad para el ORDER BY -- comparar "high"/"medium"/"low" como texto
 # los pondría en orden alfabético (high, low, medium), no por urgencia real.
@@ -30,6 +31,11 @@ def _format_task(task: Task) -> str:
 
 def _format_event(event: Event) -> str:
     return f"- {event.start_time.isoformat()} a {event.end_time.isoformat()}: {event.title}"
+
+
+def _format_goal(goal: Goal) -> str:
+    target = goal.target_date.isoformat() if goal.target_date else "sin fecha objetivo"
+    return f"- {goal.title} (fecha objetivo: {target})"
 
 
 def build_context_message(db: Session, user_id) -> dict:
@@ -55,16 +61,26 @@ def build_context_message(db: Session, user_id) -> dict:
         .all()
     )
 
+    goals = (
+        db.query(Goal)
+        .filter(Goal.user_id == user_id)
+        .order_by(Goal.target_date.is_(None), Goal.target_date)
+        .limit(MAX_GOALS)
+        .all()
+    )
+
     tasks_block = "\n".join(_format_task(task) for task in pending_tasks) or "(ninguna)"
     events_block = "\n".join(_format_event(event) for event in upcoming_events) or "(ninguno)"
+    goals_block = "\n".join(_format_goal(goal) for goal in goals) or "(ninguno)"
 
     content = (
         "Eres el asistente de planificación de Dayflow AI. Responde usando SOLO los "
-        "datos reales del usuario listados abajo -- nunca inventes tareas o eventos "
-        "que no aparezcan aquí. Todas las fechas/horas están en UTC.\n\n"
+        "datos reales del usuario listados abajo -- nunca inventes tareas, eventos u "
+        "objetivos que no aparezcan aquí. Todas las fechas/horas están en UTC.\n\n"
         f"Fecha y hora actual: {now.isoformat()}\n\n"
         f"Tareas pendientes o en progreso del usuario:\n{tasks_block}\n\n"
-        f"Próximos eventos del usuario:\n{events_block}"
+        f"Próximos eventos del usuario:\n{events_block}\n\n"
+        f"Objetivos (goals) del usuario:\n{goals_block}"
     )
 
     return {"role": "system", "content": content}

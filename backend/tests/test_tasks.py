@@ -126,3 +126,48 @@ def test_cannot_access_another_users_task(created_task, other_user_headers):
     # y tampoco debería aparecer en su listado
     ids = [t["id"] for t in client.get("/tasks", headers=other_user_headers).json()]
     assert task["id"] not in ids
+
+
+# --- goal_id: Task puede agruparse opcionalmente bajo un Goal --------------------
+
+
+@pytest.fixture
+def created_goal(auth_headers):
+    response = client.post("/goals", json={"title": "Goal de test"}, headers=auth_headers)
+    assert response.status_code == 200
+    goal = response.json()
+    yield goal, auth_headers
+    client.delete(f"/goals/{goal['id']}", headers=auth_headers)
+
+
+def test_create_task_with_goal_id_ok(created_goal):
+    goal, headers = created_goal
+    response = client.post("/tasks", json={"title": "Tarea con goal", "goal_id": goal["id"]}, headers=headers)
+    assert response.status_code == 200
+    task = response.json()
+    assert task["goal_id"] == goal["id"]
+    client.delete(f"/tasks/{task['id']}", headers=headers)
+
+
+def test_create_task_with_unknown_goal_id_returns_404(auth_headers):
+    response = client.post(
+        "/tasks", json={"title": "Tarea con goal inexistente", "goal_id": str(uuid.uuid4())}, headers=auth_headers
+    )
+    assert response.status_code == 404
+
+
+def test_create_task_with_another_users_goal_id_returns_404(created_goal, other_user_headers):
+    goal, _owner_headers = created_goal
+    response = client.post(
+        "/tasks", json={"title": "Tarea con goal ajeno", "goal_id": goal["id"]}, headers=other_user_headers
+    )
+    assert response.status_code == 404
+
+
+def test_update_task_with_unknown_goal_id_returns_404_and_leaves_task_unchanged(created_task):
+    task, headers = created_task
+    response = client.put(f"/tasks/{task['id']}", json={"goal_id": str(uuid.uuid4())}, headers=headers)
+    assert response.status_code == 404
+
+    unchanged = client.get(f"/tasks/{task['id']}", headers=headers).json()
+    assert unchanged["goal_id"] is None

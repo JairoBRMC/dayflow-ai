@@ -20,6 +20,17 @@ Instrucciones de instalación y arranque en el [README de la raíz](../README.md
 | priority | enum | low / medium / high |
 | due_date | date (opcional) | Fecha límite |
 | user_id | FK → User | Propietario de la tarea |
+| goal_id | FK → Goal (opcional) | Objetivo al que agrupa esta tarea, si tiene uno |
+| created_at | datetime | Fecha de creación |
+
+### Goal
+| Campo | Tipo | Descripción |
+|---|---|---|
+| id | UUID | Identificador único |
+| title | string | Título del objetivo |
+| description | string (opcional) | Detalle adicional |
+| target_date | date (opcional) | Fecha objetivo |
+| user_id | FK → User | Propietario del objetivo |
 | created_at | datetime | Fecha de creación |
 
 ### Event
@@ -55,18 +66,20 @@ Instrucciones de instalación y arranque en el [README de la raíz](../README.md
 ### Relaciones
 - Un **User** tiene muchas **Task** (1:N)
 - Un **User** tiene muchos **Event** (1:N)
+- Un **User** tiene muchos **Goal** (1:N)
+- Un **Goal** tiene muchas **Task** (1:N, opcional: una Task puede no tener Goal)
 - Un **User** tiene muchas **Conversation** (1:N)
 - Una **Conversation** tiene muchos **ChatMessage** (1:N)
 
 > `Task.user_id`/`Event.user_id` son `nullable=True` a nivel de base de datos por una razón histórica: cuando se añadió la FK ya existían filas de antes de tener auth. En vez de borrarlas se dejaron huérfanas (invisibles vía la API, nunca aparecen en los filtros por usuario). Todo lo creado a través de la API siempre lleva `user_id`.
 >
-> Esquema sujeto a cambios según avance el desarrollo (ej. futura entidad `Goal` para agrupar tareas por objetivo).
+> `Task.goal_id` es opcional de verdad, no solo a nivel de base de datos: agrupar tareas bajo un objetivo es útil pero nunca obligatorio. Si se borra el `Goal`, sus tareas no se borran (`ondelete="SET NULL"`) -- solo quedan sin agrupar.
 
 ![Diagrama ER](./Docs/er-diagram.png)
 
 ## Endpoints
 
-Todos los endpoints bajo `/tasks`, `/events` y `/conversations` requieren autenticación (`Authorization: Bearer <access_token>`) y solo devuelven/afectan datos del usuario autenticado — intentar acceder a un recurso de otro usuario da `404`, igual que si no existiera.
+Todos los endpoints bajo `/tasks`, `/events`, `/goals` y `/conversations` requieren autenticación (`Authorization: Bearer <access_token>`) y solo devuelven/afectan datos del usuario autenticado — intentar acceder a un recurso de otro usuario da `404`, igual que si no existiera.
 
 El backend tiene CORS habilitado (`CORS_ORIGINS` en `.env`, por defecto cubre `localhost:5173`/`127.0.0.1:5173`) para que el frontend en Vite pueda llamarlo directamente desde el navegador.
 
@@ -83,11 +96,20 @@ El access token dura 30 minutos; el refresh, 7 días. No hay revocación de toke
 ### Task
 | Método y ruta | Descripción |
 |---|---|
-| `POST /tasks` | Crea una tarea. |
+| `POST /tasks` | Crea una tarea. `goal_id` opcional en el body; si se indica, `404` si no es un goal tuyo. |
 | `GET /tasks` | Lista las tareas del usuario. Filtros opcionales `?status=` y `?priority=`. |
 | `GET /tasks/{id}` | Una tarea concreta. `404` si no existe o no es tuya. |
-| `PUT /tasks/{id}` | Actualización parcial: solo se cambian los campos enviados. |
+| `PUT /tasks/{id}` | Actualización parcial: solo se cambian los campos enviados (incluido `goal_id`, para agrupar/desagrupar la tarea de un goal). |
 | `DELETE /tasks/{id}` | Borra la tarea. `204` si se borró, `404` si no existía. |
+
+### Goal
+| Método y ruta | Descripción |
+|---|---|
+| `POST /goals` | Crea un objetivo. |
+| `GET /goals` | Lista los objetivos del usuario, más reciente primero. |
+| `GET /goals/{id}` | Un objetivo concreto. `404` si no existe o no es tuyo. |
+| `PUT /goals/{id}` | Actualización parcial: solo se cambian los campos enviados. |
+| `DELETE /goals/{id}` | Borra el objetivo. `204` si se borró, `404` si no existía. Sus tareas asociadas no se borran, quedan con `goal_id: null`. |
 
 ### Event
 | Método y ruta | Descripción |
@@ -105,9 +127,9 @@ El access token dura 30 minutos; el refresh, 7 días. No hay revocación de toke
 | `GET /conversations` | Lista las conversaciones del usuario, más reciente primero. |
 | `GET /conversations/{id}` | La conversación con todos sus mensajes (`messages: []` si no tiene ninguno). `404` si no existe o no es tuya. |
 | `DELETE /conversations/{id}` | Borra la conversación y sus mensajes (cascada). `204` si se borró, `404` si no existía. |
-| `POST /conversations/{id}/chat` | Body JSON `{message}`. Guarda el mensaje, llama a Groq con el historial de la conversación **más un mensaje de sistema con las tareas pendientes/en progreso y los eventos próximos reales del usuario** (RAG básico, ver `rag.py`), **y la posibilidad de pedir `create_task`/`update_task`/`list_tasks`/`delete_task`/`create_event`/`update_event`/`list_events`/`delete_event`** (function calling, ver `function_calling.py`) — si las pide, se ejecutan de verdad contra la base de datos y se le vuelve a preguntar con el resultado hasta que responda en lenguaje natural. Guarda y devuelve esa respuesta final. `502` si Groq falla (el mensaje del usuario queda guardado igualmente). |
+| `POST /conversations/{id}/chat` | Body JSON `{message}`. Guarda el mensaje, llama a Groq con el historial de la conversación **más un mensaje de sistema con las tareas pendientes/en progreso, los eventos próximos y los objetivos (goals) reales del usuario** (RAG básico, ver `rag.py`), **y la posibilidad de pedir `create_task`/`update_task`/`list_tasks`/`delete_task`/`create_event`/`update_event`/`list_events`/`delete_event`/`create_goal`/`update_goal`/`list_goals`/`delete_goal`** (function calling, ver `function_calling.py`) — si las pide, se ejecutan de verdad contra la base de datos y se le vuelve a preguntar con el resultado hasta que responda en lenguaje natural. Guarda y devuelve esa respuesta final. `502` si Groq falla (el mensaje del usuario queda guardado igualmente). |
 
-El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. El contexto de RAG excluye tareas `done` y eventos ya pasados (no aportan a planificar), y solo mira las filas del propio usuario — las ocho funciones de function calling también están limitadas al usuario autenticado (igual que cualquier otro endpoint): no se puede editar, leer ni borrar la tarea/evento de otro usuario desde el chat. El function calling ya cubre tanto `Task` (crear, editar, listar, borrar) como `Event` (crear, editar, listar, borrar).
+El chat necesita `GROQ_API_KEY` en `.env` (ver `.env.example`); el resto de la API funciona sin ella. El contexto de RAG excluye tareas `done` y eventos ya pasados (no aportan a planificar), y solo mira las filas del propio usuario — las doce funciones de function calling también están limitadas al usuario autenticado (igual que cualquier otro endpoint): no se puede editar, leer ni borrar la tarea/evento/objetivo de otro usuario desde el chat. El function calling ya cubre `Task`, `Event` y `Goal` (crear, editar, listar, borrar en los tres casos), incluyendo poder agrupar una tarea bajo un objetivo (`goal_id` en `create_task`/`update_task`).
 
 Para probar la API de forma interactiva: `http://localhost:8000/docs` (el botón "Authorize" acepta las credenciales de `/auth/login` directamente).
 

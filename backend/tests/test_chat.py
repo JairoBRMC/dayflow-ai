@@ -131,6 +131,10 @@ def test_chat_passes_tool_definitions_to_groq(created_conversation, fake_groq):
         "update_event",
         "list_events",
         "delete_event",
+        "create_goal",
+        "update_goal",
+        "list_goals",
+        "delete_goal",
     }
 
 
@@ -148,15 +152,18 @@ def test_chat_system_message_includes_real_tasks_and_events(created_conversation
         },
         headers=headers,
     ).json()
+    goal = client.post("/goals", json={"title": "Aprender guitarra"}, headers=headers).json()
 
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
     system_content = fake_groq.calls[0][0]["content"]
     assert "Comprar leche" in system_content
     assert "Reunión de equipo" in system_content
+    assert "Aprender guitarra" in system_content
 
     client.delete(f"/tasks/{task['id']}", headers=headers)
     client.delete(f"/events/{event['id']}", headers=headers)
+    client.delete(f"/goals/{goal['id']}", headers=headers)
 
 
 def test_chat_system_message_excludes_done_tasks(created_conversation, fake_groq):
@@ -197,13 +204,18 @@ def test_chat_system_message_excludes_other_users_data(created_conversation, oth
     other_task = client.post(
         "/tasks", json={"title": "Tarea de otro usuario"}, headers=other_user_headers
     ).json()
+    other_goal = client.post(
+        "/goals", json={"title": "Goal de otro usuario"}, headers=other_user_headers
+    ).json()
 
     client.post(f"/conversations/{conversation['id']}/chat", json={"message": "hola"}, headers=headers)
 
     system_content = fake_groq.calls[0][0]["content"]
     assert "Tarea de otro usuario" not in system_content
+    assert "Goal de otro usuario" not in system_content
 
     client.delete(f"/tasks/{other_task['id']}", headers=other_user_headers)
+    client.delete(f"/goals/{other_goal['id']}", headers=other_user_headers)
 
 
 def test_chat_cannot_use_another_users_conversation(created_conversation, other_user_headers, fake_groq):
@@ -630,6 +642,196 @@ def test_chat_event_tool_call_cannot_touch_another_users_event(created_conversat
     assert unchanged.status_code == 200
 
     client.delete(f"/events/{other_event['id']}", headers=other_user_headers)
+
+
+def test_chat_executes_create_goal_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[_fake_tool_call("call_1", "create_goal", {"title": "Correr una maratón"})]
+        ),
+        _fake_message(content="Listo, he creado el objetivo de correr una maratón."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "crea un objetivo para correr una maratón"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Listo, he creado el objetivo de correr una maratón."
+
+    goals = client.get("/goals", headers=headers).json()
+    created = [g for g in goals if g["title"] == "Correr una maratón"]
+    assert len(created) == 1
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert tool_result["id"] == created[0]["id"]
+
+    client.delete(f"/goals/{created[0]['id']}", headers=headers)
+
+
+def test_chat_executes_update_goal_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    goal = client.post("/goals", json={"title": "Objetivo para editar"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call("call_1", "update_goal", {"goal_id": goal["id"], "title": "Objetivo editado"})
+            ]
+        ),
+        _fake_message(content="Objetivo actualizado."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "cambia el título de ese objetivo"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Objetivo actualizado."
+
+    updated = client.get(f"/goals/{goal['id']}", headers=headers).json()
+    assert updated["title"] == "Objetivo editado"
+
+    client.delete(f"/goals/{goal['id']}", headers=headers)
+
+
+def test_chat_executes_list_goals_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    goal = client.post("/goals", json={"title": "Objetivo listado"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "list_goals", {})]),
+        _fake_message(content="Tienes un objetivo."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "¿qué objetivos tengo?"}, headers=headers
+    )
+    assert response.status_code == 200
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert any(g["title"] == "Objetivo listado" for g in tool_result)
+
+    client.delete(f"/goals/{goal['id']}", headers=headers)
+
+
+def test_chat_executes_delete_goal_tool_call(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    goal = client.post("/goals", json={"title": "Objetivo para borrar"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "delete_goal", {"goal_id": goal["id"]})]),
+        _fake_message(content="Borrado."),
+    ]
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra ese objetivo"}, headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "Borrado."
+
+    assert client.get(f"/goals/{goal['id']}", headers=headers).status_code == 404
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert tool_result == {"deleted": True, "goal_id": goal["id"]}
+
+
+def test_chat_goal_tool_call_with_unknown_goal_id_returns_error_to_model(created_conversation, fake_groq):
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "delete_goal", {"goal_id": str(uuid.uuid4())})]),
+        _fake_message(content="No encontré ese objetivo."),
+    ]
+    conversation, headers = created_conversation
+
+    response = client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra el objetivo X"}, headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json()["content"] == "No encontré ese objetivo."
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+
+def test_chat_goal_tool_call_cannot_touch_another_users_goal(created_conversation, other_user_headers, fake_groq):
+    conversation, headers = created_conversation
+    other_goal = client.post(
+        "/goals", json={"title": "Objetivo de otro usuario"}, headers=other_user_headers
+    ).json()
+
+    fake_groq.responses = [
+        _fake_message(tool_calls=[_fake_tool_call("call_1", "delete_goal", {"goal_id": other_goal["id"]})]),
+        _fake_message(content="No encontré ese objetivo."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat", json={"message": "borra ese objetivo"}, headers=headers
+    )
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+    unchanged = client.get(f"/goals/{other_goal['id']}", headers=other_user_headers)
+    assert unchanged.status_code == 200
+
+    client.delete(f"/goals/{other_goal['id']}", headers=other_user_headers)
+
+
+def test_chat_create_task_tool_call_with_goal_id_links_task_to_goal(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    goal = client.post("/goals", json={"title": "Objetivo con tarea"}, headers=headers).json()
+
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call("call_1", "create_task", {"title": "Tarea del objetivo", "goal_id": goal["id"]})
+            ]
+        ),
+        _fake_message(content="Tarea creada y agrupada bajo el objetivo."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "crea una tarea para ese objetivo"},
+        headers=headers,
+    )
+
+    tasks = client.get("/tasks", headers=headers).json()
+    created = [t for t in tasks if t["title"] == "Tarea del objetivo"]
+    assert len(created) == 1
+    assert created[0]["goal_id"] == goal["id"]
+
+    client.delete(f"/tasks/{created[0]['id']}", headers=headers)
+    client.delete(f"/goals/{goal['id']}", headers=headers)
+
+
+def test_chat_create_task_tool_call_with_unknown_goal_id_returns_error_to_model(created_conversation, fake_groq):
+    conversation, headers = created_conversation
+    fake_groq.responses = [
+        _fake_message(
+            tool_calls=[
+                _fake_tool_call(
+                    "call_1", "create_task", {"title": "Tarea huérfana", "goal_id": str(uuid.uuid4())}
+                )
+            ]
+        ),
+        _fake_message(content="No encontré ese objetivo."),
+    ]
+
+    client.post(
+        f"/conversations/{conversation['id']}/chat",
+        json={"message": "crea una tarea para un objetivo que no existe"},
+        headers=headers,
+    )
+
+    tool_result = json.loads(fake_groq.calls[1][-1]["content"])
+    assert "error" in tool_result
+
+    tasks = client.get("/tasks", headers=headers).json()
+    assert all(t["title"] != "Tarea huérfana" for t in tasks)
 
 
 def test_chat_stops_after_max_tool_rounds(created_conversation, fake_groq):

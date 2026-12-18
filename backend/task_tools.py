@@ -6,6 +6,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from goal_tools import get_goal_for_user
 from models import Task, User
 from schemas import Priority, TaskCreate, TaskStatus, TaskUpdate
 
@@ -16,6 +17,11 @@ class TaskNotFoundError(Exception):
 
 
 def create_task_for_user(db: Session, user: User, data: TaskCreate) -> Task:
+    if data.goal_id is not None:
+        # Lanza GoalNotFoundError si el goal no existe o no es del usuario --
+        # igual que el resto de referencias por id en esta API, antes de tocar
+        # nada (ver la nota de event_tools.py sobre validar antes de mutar).
+        get_goal_for_user(db, user, data.goal_id)
     new_task = Task(**data.model_dump(), user_id=user.id)
     db.add(new_task)
     db.commit()
@@ -41,7 +47,10 @@ def update_task_for_user(db: Session, user: User, task_id: uuid.UUID, data: Task
     task = db.query(Task).filter(Task.id == task_id, Task.user_id == user.id).first()
     if task is None:
         raise TaskNotFoundError()
-    for field, value in data.model_dump(exclude_unset=True).items():
+    updates = data.model_dump(exclude_unset=True)
+    if updates.get("goal_id") is not None:
+        get_goal_for_user(db, user, updates["goal_id"])
+    for field, value in updates.items():
         setattr(task, field, value)
     db.commit()
     db.refresh(task)

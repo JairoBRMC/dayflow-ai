@@ -26,6 +26,10 @@ class Task(Base):
     # nullable=True para no romper filas ya existentes de antes de añadir auth (ver CLAUDE.md);
     # en la práctica todo Task se crea siempre con user_id desde la API.
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    # Una Task puede pertenecer a 0 o 1 Goal -- opcional de verdad (no solo a nivel
+    # de BD): agrupar tareas bajo un objetivo es útil pero no obligatorio. Si se
+    # borra el Goal, sus tareas no se borran, solo quedan sin agrupar (SET NULL).
+    goal_id = Column(UUID(as_uuid=True), ForeignKey("goals.id", ondelete="SET NULL"), nullable=True)
 
 
 class Event(Base):
@@ -38,6 +42,19 @@ class Event(Base):
     end_time = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+
+
+class Goal(Base):
+    __tablename__ = "goals"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    target_date = Column(Date, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Tabla nueva, sin datos previos a auth que migrar -- igual que Conversation,
+    # user_id puede ser NOT NULL desde el principio.
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
 
 
 class Conversation(Base):

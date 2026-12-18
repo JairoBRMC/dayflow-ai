@@ -26,8 +26,15 @@ from event_tools import (
     update_event_for_user,
 )
 from function_calling import TOOLS, execute_tool_call
+from goal_tools import (
+    GoalNotFoundError,
+    create_goal_for_user,
+    delete_goal_for_user,
+    list_goals_for_user,
+    update_goal_for_user,
+)
 from groq_client import get_chat_completion
-from models import ChatMessage, Conversation, Event, Task, User
+from models import ChatMessage, Conversation, Event, Goal, Task, User
 from rag import build_context_message
 from schemas import (
     ChatRequest,
@@ -37,6 +44,9 @@ from schemas import (
     EventCreate,
     EventOut,
     EventUpdate,
+    GoalCreate,
+    GoalOut,
+    GoalUpdate,
     MessageOut,
     Priority,
     RefreshRequest,
@@ -133,7 +143,10 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 @app.post("/tasks", response_model=TaskOut)
 def create_task(task: TaskCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return create_task_for_user(db, current_user, task)
+    try:
+        return create_task_for_user(db, current_user, task)
+    except GoalNotFoundError:
+        raise HTTPException(status_code=404, detail="Goal not found")
 
 
 @app.get("/tasks", response_model=list[TaskOut])
@@ -166,6 +179,8 @@ def update_task(
         return update_task_for_user(db, current_user, task_id, task_update)
     except TaskNotFoundError:
         raise HTTPException(status_code=404, detail="Task not found")
+    except GoalNotFoundError:
+        raise HTTPException(status_code=404, detail="Goal not found")
 
 
 @app.delete("/tasks/{task_id}", status_code=204)
@@ -215,6 +230,43 @@ def delete_event(
         delete_event_for_user(db, current_user, event_id)
     except EventNotFoundError:
         raise HTTPException(status_code=404, detail="Event not found")
+    return Response(status_code=204)
+
+
+@app.post("/goals", response_model=GoalOut)
+def create_goal(goal: GoalCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return create_goal_for_user(db, current_user, goal)
+
+
+@app.get("/goals", response_model=list[GoalOut])
+def list_goals(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return list_goals_for_user(db, current_user)
+
+
+@app.get("/goals/{goal_id}", response_model=GoalOut)
+def get_goal(goal_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return _get_owned_or_404(Goal, goal_id, current_user.id, db)
+
+
+@app.put("/goals/{goal_id}", response_model=GoalOut)
+def update_goal(
+    goal_id: uuid.UUID,
+    goal_update: GoalUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return update_goal_for_user(db, current_user, goal_id, goal_update)
+    except GoalNotFoundError:
+        raise HTTPException(status_code=404, detail="Goal not found")
+
+
+@app.delete("/goals/{goal_id}", status_code=204)
+def delete_goal(goal_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    try:
+        delete_goal_for_user(db, current_user, goal_id)
+    except GoalNotFoundError:
+        raise HTTPException(status_code=404, detail="Goal not found")
     return Response(status_code=204)
 
 
