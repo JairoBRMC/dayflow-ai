@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import case
 from sqlalchemy.orm import Session
@@ -13,6 +13,26 @@ from models import Event, Goal, Task
 MAX_TASKS = 30
 MAX_EVENTS = 30
 MAX_GOALS = 30
+
+# Cuántos días hacia delante lista _upcoming_days_block -- suficiente para cubrir
+# cualquier referencia relativa razonable ("el martes que viene", "el viernes en
+# tres semanas") sin alargar el prompt más de la cuenta.
+UPCOMING_DAYS_WINDOW = 35
+
+_WEEKDAYS_ES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def _upcoming_days_block(now: datetime) -> str:
+    """Tabla fecha -> día de la semana para los próximos UPCOMING_DAYS_WINDOW días.
+    Un LLM calculando a mano "qué fecha cae el próximo martes" falla con frecuencia
+    (es aritmética de calendario, no texto) -- dándole la tabla ya resuelta, solo
+    tiene que buscar en ella en vez de calcular, lo que elimina ese tipo de error."""
+    lines = []
+    for offset in range(UPCOMING_DAYS_WINDOW):
+        day = (now + timedelta(days=offset)).date()
+        label = "hoy" if offset == 0 else "mañana" if offset == 1 else _WEEKDAYS_ES[day.weekday()]
+        lines.append(f"- {day.isoformat()}: {label}")
+    return "\n".join(lines)
 
 # Orden de prioridad para el ORDER BY -- comparar "high"/"medium"/"low" como texto
 # los pondría en orden alfabético (high, low, medium), no por urgencia real.
@@ -72,12 +92,22 @@ def build_context_message(db: Session, user_id) -> dict:
     tasks_block = "\n".join(_format_task(task) for task in pending_tasks) or "(ninguna)"
     events_block = "\n".join(_format_event(event) for event in upcoming_events) or "(ninguno)"
     goals_block = "\n".join(_format_goal(goal) for goal in goals) or "(ninguno)"
+    days_block = _upcoming_days_block(now)
 
     content = (
         "Eres el asistente de planificación de Dayflow AI. Responde usando SOLO los "
         "datos reales del usuario listados abajo -- nunca inventes tareas, eventos u "
         "objetivos que no aparezcan aquí. Todas las fechas/horas están en UTC.\n\n"
-        f"Fecha y hora actual: {now.isoformat()}\n\n"
+        f"Fecha y hora actual: {now.isoformat()} ({_WEEKDAYS_ES[now.weekday()]})\n\n"
+        "Cuando el usuario mencione una fecha relativa a un día de la semana ('el "
+        "martes que viene', 'el próximo viernes', 'el lunes en dos semanas'), NO "
+        "calcules la fecha tú mismo contando días ni sumando semanas -- es "
+        "aritmética de calendario y te equivocas con facilidad. En su lugar, busca "
+        "en esta tabla la fila cuyo día de la semana coincide con el que pide el "
+        "usuario (contando cuántas veces aparece ese día si pide 'la semana que "
+        "viene' o 'en N semanas') y usa la fecha de esa fila tal cual, sin "
+        "recalcularla:\n"
+        f"{days_block}\n\n"
         f"Tareas pendientes o en progreso del usuario:\n{tasks_block}\n\n"
         f"Próximos eventos del usuario:\n{events_block}\n\n"
         f"Objetivos (goals) del usuario:\n{goals_block}"

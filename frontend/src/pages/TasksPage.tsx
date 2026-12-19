@@ -14,19 +14,60 @@ import {
     type Task,
     type TaskCreateInput,
     type TaskPriority,
-    type TaskStatus,
     type TaskUpdateInput,
 } from "../api/tasks";
-import { selectClass } from "../lib/ui";
+import { secondaryButtonClass, selectClass } from "../lib/ui";
 
-type StatusFilter = TaskStatus | "all";
+// "done" no es un filtro más en el desplegable de estado -- las tareas hechas
+// viven en su propia vista (viewMode "completed"), para que la lista de tareas
+// activas no se llene de tareas ya terminadas.
+type ActiveStatusFilter = "all" | "pending" | "in_progress";
 type PriorityFilter = TaskPriority | "all";
+type ViewMode = "active" | "completed";
+type SortOption = "due_asc" | "due_desc" | "priority_desc" | "priority_asc";
+
+const SORT_LABELS: Record<SortOption, string> = {
+    due_asc: "Fecha límite (más próxima primero)",
+    due_desc: "Fecha límite (más lejana primero)",
+    priority_desc: "Prioridad (alta a baja)",
+    priority_asc: "Prioridad (baja a alta)",
+};
+
+const PRIORITY_RANK: Record<TaskPriority, number> = { low: 1, medium: 2, high: 3 };
+
+// Derivado en cada render a partir de `tasks`, igual que CalendarPage deriva su
+// agrupación por fecha -- no hace falta guardar el orden en su propio estado.
+function sortTasks(tasks: Task[], sortOption: SortOption): Task[] {
+    const sorted = [...tasks];
+    sorted.sort((a, b) => {
+        switch (sortOption) {
+            case "due_asc":
+            case "due_desc": {
+                // Sin fecha límite siempre al final, sea cual sea la dirección --
+                // no es ni "la más próxima" ni "la más lejana", así que no debería
+                // saltar a un extremo u otro según el orden elegido.
+                if (a.due_date === b.due_date) return 0;
+                if (a.due_date === null) return 1;
+                if (b.due_date === null) return -1;
+                const diff = a.due_date.localeCompare(b.due_date);
+                return sortOption === "due_asc" ? diff : -diff;
+            }
+            case "priority_desc":
+                return PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority];
+            case "priority_asc":
+                return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        }
+    });
+    return sorted;
+}
 
 export function TasksPage() {
     const [tasks, setTasks] = useState<Task[]>([]);
     const [goals, setGoals] = useState<Goal[]>([]);
-    const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+    const [viewMode, setViewMode] = useState<ViewMode>("active");
+    const [statusFilter, setStatusFilter] = useState<ActiveStatusFilter>("all");
     const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+    const [sortOption, setSortOption] = useState<SortOption>("due_asc");
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -62,13 +103,17 @@ export function TasksPage() {
             }
         });
 
+        // El backend solo filtra por un valor exacto de status, no por "distinto de
+        // done" -- en la vista "completed" se pide done directamente; en "active" se
+        // pide el filtro elegido (o nada, que trae los tres estados) y las done se
+        // descartan después client-side.
         listTasks({
-            status: statusFilter === "all" ? undefined : statusFilter,
+            status: viewMode === "completed" ? "done" : statusFilter === "all" ? undefined : statusFilter,
             priority: priorityFilter === "all" ? undefined : priorityFilter,
         })
             .then((data) => {
                 if (!cancelled) {
-                    setTasks(data);
+                    setTasks(viewMode === "active" ? data.filter((task) => task.status !== "done") : data);
                 }
             })
             .catch(() => {
@@ -85,30 +130,33 @@ export function TasksPage() {
         return () => {
             cancelled = true;
         };
-    }, [statusFilter, priorityFilter]);
+    }, [viewMode, statusFilter, priorityFilter]);
+
+    function matchesView(task: Task): boolean {
+        if (viewMode === "completed") {
+            return task.status === "done";
+        }
+        if (task.status === "done") {
+            return false;
+        }
+        return statusFilter === "all" || task.status === statusFilter;
+    }
 
     async function handleCreate(input: TaskCreateInput) {
         const created = await createTask(input);
-        // Solo se añade a la lista visible si pasa los filtros activos -- si no, el
-        // usuario vería aparecer una tarea que su propio filtro debería ocultar.
-        if (
-            (statusFilter === "all" || created.status === statusFilter) &&
-            (priorityFilter === "all" || created.priority === priorityFilter)
-        ) {
+        // Solo se añade a la lista visible si pasa la vista/filtros activos -- si no,
+        // el usuario vería aparecer una tarea que su propio filtro debería ocultar.
+        if (matchesView(created) && (priorityFilter === "all" || created.priority === priorityFilter)) {
             setTasks((current) => [created, ...current]);
         }
     }
 
     async function handleUpdate(id: string, input: TaskUpdateInput) {
         const updated = await updateTask(id, input);
-        const stillMatchesFilters =
-            (statusFilter === "all" || updated.status === statusFilter) &&
-            (priorityFilter === "all" || updated.priority === priorityFilter);
+        const stillMatches = matchesView(updated) && (priorityFilter === "all" || updated.priority === priorityFilter);
 
         setTasks((current) =>
-            stillMatchesFilters
-                ? current.map((task) => (task.id === id ? updated : task))
-                : current.filter((task) => task.id !== id)
+            stillMatches ? current.map((task) => (task.id === id ? updated : task)) : current.filter((task) => task.id !== id)
         );
     }
 
@@ -117,26 +165,27 @@ export function TasksPage() {
         setTasks((current) => current.filter((task) => task.id !== id));
     }
 
+    const sortedTasks = sortTasks(tasks, sortOption);
+
     return (
         <div>
-            <TaskForm onCreate={handleCreate} goals={goals} />
+            {viewMode === "active" && <TaskForm onCreate={handleCreate} goals={goals} />}
 
-            <div className="mb-4 flex gap-4">
-                <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
-                    Estado
-                    <select
-                        value={statusFilter}
-                        onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
-                        className={selectClass}
-                    >
-                        <option value="all">Todos</option>
-                        {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                            <option key={value} value={value}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+            <div className="mb-4 flex flex-wrap items-end gap-4">
+                {viewMode === "active" && (
+                    <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
+                        Estado
+                        <select
+                            value={statusFilter}
+                            onChange={(event) => setStatusFilter(event.target.value as ActiveStatusFilter)}
+                            className={selectClass}
+                        >
+                            <option value="all">Todos</option>
+                            <option value="pending">{STATUS_LABELS.pending}</option>
+                            <option value="in_progress">{STATUS_LABELS.in_progress}</option>
+                        </select>
+                    </label>
+                )}
                 <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
                     Prioridad
                     <select
@@ -152,17 +201,42 @@ export function TasksPage() {
                         ))}
                     </select>
                 </label>
+                <label className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
+                    Ordenar por
+                    <select
+                        value={sortOption}
+                        onChange={(event) => setSortOption(event.target.value as SortOption)}
+                        className={selectClass}
+                    >
+                        {Object.entries(SORT_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <button
+                    type="button"
+                    onClick={() => setViewMode(viewMode === "active" ? "completed" : "active")}
+                    className={secondaryButtonClass}
+                >
+                    {viewMode === "active" ? "Tareas completadas" : "Volver a tareas activas"}
+                </button>
             </div>
 
             {error && <ErrorBanner message={error} className="mb-4" />}
 
             {isLoading ? (
                 <Spinner label="Cargando tareas..." />
-            ) : tasks.length === 0 ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">No hay tareas que coincidan con el filtro.</p>
+            ) : sortedTasks.length === 0 ? (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    {viewMode === "completed"
+                        ? "No tienes tareas completadas todavía."
+                        : "No hay tareas que coincidan con el filtro."}
+                </p>
             ) : (
                 <ul className="list-none p-0">
-                    {tasks.map((task) => (
+                    {sortedTasks.map((task) => (
                         <TaskItem key={task.id} task={task} goals={goals} onUpdate={handleUpdate} onDelete={handleDelete} />
                     ))}
                 </ul>
